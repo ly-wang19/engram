@@ -3,7 +3,7 @@
 to disk between requests and restarts.
 
 Run it:
-    pip install "engram-memory[server]"
+    pip install "engram-temporal[server]"
     export ENGRAM_API_KEYS="alice:sk-alice-123,bob:sk-bob-456"   # user:key pairs (or ENGRAM_OPEN=1 for dev)
     export ENGRAM_EMBEDDER=hashing          # zero-download default; use bge-small for better local embeddings
     export ENGRAM_LLM=deepseek              # optional: better fact extraction (needs the provider's key)
@@ -24,14 +24,14 @@ from __future__ import annotations
 import hmac
 import os
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Literal, Optional
 
 try:
-    from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+    from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
     from fastapi.responses import JSONResponse
     from pydantic import BaseModel, ConfigDict, Field
 except Exception as exc:  # noqa: BLE001
-    raise SystemExit("the server needs FastAPI — `pip install \"engram-memory[server]\"`") from exc
+    raise SystemExit("the server needs FastAPI — `pip install \"engram-temporal[server]\"`") from exc
 
 from .. import __version__
 from ..service import MemoryService
@@ -106,7 +106,7 @@ def svc() -> MemoryService:
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    svc()  # load the embedder (and LLM) once at boot, so the first request doesn't race on it
+    svc().jobs.start()  # recover durable jobs after service/model initialization
     yield
     # Drain any queued async System-2 consolidation, then stop the worker, so a graceful shutdown doesn't
     # drop pending consolidation. No-op in the default synchronous mode.
@@ -123,6 +123,12 @@ app = FastAPI(
 )
 
 
+# Embedded in a host app (ENGRAM_EMBEDDED=1), the console is shown in an iframe of the host's own page on
+# the same origin (the host forwards /engram/* here), so framing is allowed for that origin only.
+_EMBEDDED = os.environ.get("ENGRAM_EMBEDDED") == "1"
+_FRAME_ANCESTORS = "'self'" if _EMBEDDED else "'none'"
+
+
 def _apply_security_headers(response, path: str):
     if path.startswith("/v1/"):
         response.headers["Cache-Control"] = "no-store"
@@ -131,12 +137,12 @@ def _apply_security_headers(response, path: str):
     elif path == "/ui" or path.startswith("/ui/") or path == "/":
         response.headers["Cache-Control"] = "no-cache"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN" if _EMBEDDED else "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+        f"connect-src 'self'; frame-ancestors {_FRAME_ANCESTORS}; base-uri 'self'"
     )
     return response
 
@@ -229,6 +235,23 @@ def auth_principal(authorization: str = Header(default="")) -> Principal:
     return Principal.single(auth(authorization))
 
 
+from .admin_routes import create_router as create_admin_router
+
+app.include_router(create_admin_router(svc, auth))
+from .connection_routes import create_router as create_connection_router
+
+app.include_router(create_connection_router(svc, auth))
+from .job_routes import create_router as create_job_router
+from .review_routes import create_router as create_review_router
+from .evidence_routes import create_router as create_evidence_router
+from .forget_routes import create_router as create_forget_router
+
+app.include_router(create_job_router(svc, auth))
+app.include_router(create_review_router(svc, auth))
+app.include_router(create_evidence_router(svc, auth))
+app.include_router(create_forget_router(svc, auth))
+
+
 @app.get("/metrics")
 def metrics():
     """Live service metrics (CLAUDE.md Bet D online): p50/p95 latency per operation, request counters,
@@ -247,6 +270,7 @@ class RememberReq(BaseModel):
 class RecallReq(BaseModel):
     query: str = Field(min_length=1, max_length=32_768)
     lean: bool = True
+    answer: bool = True  # console compatibility; agents can request retrieval without generation
     n_chunks: int = Field(default=6, ge=0, le=50)
     session_id: Optional[str] = Field(default=None, max_length=512)
     as_of: Optional[float] = None  # epoch seconds: point-in-time memory view
@@ -308,7 +332,10 @@ def ready():
 # The production console (the React app in frontend/) is served at /ui once built; "/" redirects
 # there. When it ISN'T built (fresh clone, tests, the zero-setup demo) we fall back to the tiny inline
 # dashboard below — so the server is always usable with no build step (CLAUDE.md zero-setup invariant).
-_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "dist")
+# ENGRAM_UI_DIST points at a build elsewhere: an app that bundles Engram ships its own console build
+# (e.g. the embedded one, VITE_EMBEDDED=1) next to the package rather than in a frontend/ checkout.
+_DIST = os.environ.get("ENGRAM_UI_DIST") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "dist")
 
 
 def _spa_built() -> bool:
@@ -431,11 +458,10 @@ def recall(req: RecallReq, principal: Principal = Depends(auth_principal)):
         # Cross-space read: fuse each space's lean context (agent + team + user memory), source-tagged.
         return svc().recall_multi(spaces, req.query, n_chunks=req.n_chunks, session_id=req.session_id,
                                   as_of=req.as_of, redact_sensitive=req.redact_sensitive)
-    # answer=True: also generate a real answer over the lean context + report the full-context baseline
-    # token count, so the console's 问答 view can show the answer AND the token saving.
+    # The console keeps answer generation by default. MCP callers already have an answering model.
     return svc().recall(spaces[0], req.query, lean=req.lean, n_chunks=req.n_chunks,
                         session_id=req.session_id, as_of=req.as_of,
-                        redact_sensitive=req.redact_sensitive, answer=True)
+                        redact_sensitive=req.redact_sensitive, answer=req.answer)
 
 
 @app.post("/v1/sessions/close")
@@ -456,9 +482,11 @@ def close_session(req: CloseSessionReq, user: str = Depends(auth)):
 
 @app.get("/v1/sessions")
 def sessions(
-    limit: Optional[int] = None,
-    offset: int = 0,
+    limit: Optional[int] = Query(None, ge=0, le=500),
+    offset: int = Query(0, ge=0),
     q: str = "",
+    status: Optional[Literal["all", "pending", "with_facts", "working"]] = None,
+    sort: Literal["newest", "oldest", "most_facts"] = "newest",
     user: str = Depends(auth),
 ):
     """Content-free session index: session ids, counts, timestamps, and backlog state.
@@ -466,7 +494,7 @@ def sessions(
     Use this to show a user which Codex/Claude/app sessions touched their memory before drilling into a
     specific `/v1/sessions/report`.
     """
-    return svc().sessions(user, limit=limit, offset=offset, q=q)
+    return svc().sessions(user, limit=limit, offset=offset, q=q, status=status, sort=sort)
 
 
 @app.get("/v1/sessions/report")
@@ -505,6 +533,10 @@ def memories(
     kind: Optional[str] = None,
     q: str = "",
     include_sensitive: bool = False,
+    session_id: Optional[str] = None,
+    category: Optional[str] = None,
+    source: Optional[Literal["user", "extracted"]] = None,
+    sort: Literal["newest", "oldest", "salience"] = "newest",
     user: str = Depends(auth),
 ):
     """Browse stored memory.
@@ -525,6 +557,10 @@ def memories(
         kind=kind,
         q=q,
         include_sensitive=include_sensitive,
+        session_id=session_id,
+        category=category,
+        source=source,
+        sort=sort,
     )
 
 
@@ -709,6 +745,21 @@ def add_fact(req: FactReq, user: str = Depends(auth)):
         sensitive=req.sensitive,
         category=req.category,
     )
+
+
+@app.get("/v1/facts/{fact_id}/sources")
+def fact_sources(
+    fact_id: str,
+    include_sensitive: bool = False,
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: str = Depends(auth),
+):
+    result = svc().fact_sources(user, fact_id, include_sensitive=include_sensitive,
+                               limit=limit, offset=offset)
+    if result is None:
+        raise HTTPException(404, "fact not found")
+    return result
 
 
 @app.patch("/v1/facts/{fact_id}")

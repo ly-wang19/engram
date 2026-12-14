@@ -9,7 +9,7 @@ These recipes turn Engram into a shared memory layer for multiple agents. You ca
 For the fastest personal workstation setup, use local MCP first:
 
 ```bash
-pip install "engram-memory[mcp]"
+pip install "engram-temporal[mcp]"
 engram-agent-bootstrap --local --dry-run --namespace me --python /path/to/python
 engram-agent-bootstrap --local --namespace me --python /path/to/python --install-policy
 ```
@@ -21,7 +21,7 @@ local `--namespace`, so Codex and project MCP clients do not silently point at d
 For a hosted or self-hosted HTTP service, start Engram first:
 
 ```bash
-pip install "engram-memory[server]"
+pip install "engram-temporal[server]"
 export ENGRAM_OPEN=1
 export ENGRAM_EMBEDDER=hashing
 uvicorn engram.server.app:app --port 8000
@@ -33,6 +33,33 @@ Use one Bearer key as the user's namespace:
 export ENGRAM_API_URL=http://localhost:8000
 export ENGRAM_API_KEY=me
 ```
+
+If the workstation already runs `engram-watch`, reuse its key file so the watcher and MCP clients
+authenticate to the same service. Pass the watcher's actual URL and installed Python interpreter:
+
+```bash
+engram-agent-setup --install-mcp-json --dry-run \
+  --python /path/to/python --api-url http://localhost:8000 \
+  --api-key-file ~/.engram/watch.key
+
+engram-agent-setup --install-mcp-json --doctor \
+  --python /path/to/python --api-url http://localhost:8000 \
+  --api-key-file ~/.engram/watch.key
+
+engram-agent-doctor --python /path/to/python --api-url http://localhost:8000 \
+  --api-key-file ~/.engram/watch.key --mcp-json ./.mcp.json
+```
+
+The same option works with `--install-codex`, `engram-agent-bootstrap`, and `python -m engram.mcp`.
+Generated configs contain an absolute key-file path, never the file's contents. The file must remain
+readable to the client process; restart the MCP process after rotating its contents.
+
+Credential precedence is explicit `--api-key`, then explicit `--api-key-file`, then `ENGRAM_API_KEY`,
+then `ENGRAM_API_KEY_FILE`. A selected unreadable, non-UTF-8, or empty file fails rather than falling
+back to another identity. The older inline key mode still works; displayed recipes and installation
+reports replace inline secrets with `<API_KEY>`. The doctor removes remote routing variables from its
+temporary local stdio test, and uses the selected credential only for the explicitly requested HTTP
+probe. That probe writes synthetic diagnostic memories to the selected namespace.
 
 The intended lifecycle is:
 
@@ -107,7 +134,7 @@ engram-agent-setup --uninstall-codex
 ```
 
 If `python -m engram.mcp` fails because that Python does not have the MCP SDK installed, point the
-generator at the Python executable where you installed `engram-memory[mcp]`:
+generator at the Python executable where you installed `engram-temporal[mcp]`:
 
 ```bash
 engram-agent-setup --client codex --python /path/to/python \

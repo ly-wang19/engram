@@ -4,7 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Engram · Give your AI a brain that remembers | open-source long-term memory engine</title>
-<meta name="description" content="Engram is an open-source long-term memory engine for LLMs: distills facts like a brain, tracks them bi-temporally, retrieves precisely. On LongMemEval it beats the full-context baseline on 1/8 the tokens — all reproducible.">
+<meta name="description" content="Engram is an open-source bi-temporal long-term memory engine for LLM agents: beats the full-context baseline on LongMemEval_S (84.4% vs 78.8%) at ~10x fewer tokens — 100% reproducible.">
+<meta property="og:title" content="Engram — Bi-Temporal Long-Term Memory Engine for LLM Agents">
+<meta property="og:description" content="Beats full-context accuracy (84.4% vs 78.8%) on LongMemEval_S at 10x fewer tokens (7.9k vs 79.2k). Fully open source and reproducible.">
+<meta property="og:image" content="https://ly-wang19.github.io/engram/assets/engram-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root{
     --bg:#070b14; --ink:#eaf0ff; --dim:#8a97b8; --dim2:#64708f;
@@ -164,7 +168,7 @@
 <header class="hero"><div class="wrap">
   <div class="eyebrow rv in"><span class="i18n-en">Open source · long-term memory engine</span><span class="i18n-zh">开源 · 长期记忆引擎</span></div>
   <h1 class="rv in d1"><span class="i18n-en">Give your AI a<br><span class="hl">brain that remembers</span></span><span class="i18n-zh">给 AI 一个<br><span class="hl">会记事的大脑</span></span></h1>
-  <p class="tag rv in d2"><span class="i18n-en">Like a human brain: it quietly distills <b>facts</b> as you chat, updates them over time without forgetting history,<br>and at question time pulls only the relevant slice — answering <b>more accurately on 1/8 the context</b>.</span><span class="i18n-zh">像人脑一样:聊天时悄悄提炼「事实」、随时间更新而不忘历史、<br>提问时只取出相关的一小片 —— 用 1/8 的信息,答得反而更准。</span></p>
+  <p class="tag rv in d2"><span class="i18n-en">Like a human brain: it quietly distills <b>facts</b> as you chat, updates them over time without forgetting history,<br>and at question time pulls only the relevant slice — answering <b>more accurately on ~1/10 the context</b>.</span><span class="i18n-zh">像人脑一样：聊天时悄悄提炼「事实」、随时间更新而不忘历史、<br>提问时只取出相关的一小片 —— 用约 1/10 的上下文，答得反而更准。</span></p>
   <div class="stats">
     <div class="stat rv in d2"><div class="n hl">84.4%</div><div class="l"><span class="i18n-en">LongMemEval_S accuracy</span><span class="i18n-zh">LongMemEval_S 准确率</span></div></div>
     <div class="stat rv in d3"><div class="n hl">10×</div><div class="l"><span class="i18n-en">fewer tokens than full-context</span><span class="i18n-zh">比塞全文更省 token</span></div></div>
@@ -250,7 +254,7 @@
 <!-- LEAN vs FULL -->
 <section id="lean" style="background:linear-gradient(180deg,transparent,rgba(167,139,250,.05),transparent)"><div class="wrap">
   <div class="eyebrow rv"><span class="i18n-en">The core edge</span><span class="i18n-zh">核心绝活</span></div>
-  <h2 class="rv d1"><span class="i18n-en"><span class="hl">1/8 the context</span>, yet more accurate</span><span class="i18n-zh">用 <span class="hl">1/8 的信息</span>,答得反而更准</span></h2>
+  <h2 class="rv d1"><span class="i18n-en"><span class="hl">~1/10 the context</span>, yet more accurate</span><span class="i18n-zh">用 <span class="hl">约 1/10 的上下文</span>，答得反而更准</span></h2>
   <p class="lead rv d2"><span class="i18n-en">Asked "where do I work now?" — the naive way re-reads all 50 sessions; Engram pulls just the relevant facts + a few raw snippets. Less noise, sharper model.</span><span class="i18n-zh">问"我现在在哪上班?"时 —— 笨办法把 50 段对话全读一遍;Engram 只取出相关的几条事实 + 几段原文。去掉噪声,模型更聚焦。</span></p>
   <div class="vs">
     <div class="vcard bad rv d2">
@@ -280,7 +284,7 @@
   <table class="bm rv d3">
     <tr><th><span class="i18n-en">System</span><span class="i18n-zh">系统</span></th><th><span class="i18n-en">Overall</span><span class="i18n-zh">总分</span></th><th><span class="i18n-en">Avg tokens</span><span class="i18n-zh">平均 token</span></th><th><span class="i18n-en">Open source?</span><span class="i18n-zh">开源?</span></th></tr>
     <tr class="winrow"><td><b>Engram</b><span class="i18n-en"> (this project)</span><span class="i18n-zh">(本项目)</span></td><td class="sc hl">84.4%</td><td style="text-align:right">7.9k</td><td>✅ AGPL-3.0</td></tr>
-    <tr><td><span class="i18n-en">Full-context (same backbone)</span><span class="i18n-zh">裸塞全文(同 backbone)</span></td><td class="sc">78.8%</td><td style="text-align:right">79k</td><td>—</td></tr>
+    <tr><td><span class="i18n-en">Full-context (same backbone)</span><span class="i18n-zh">裸塞全文(同 backbone)</span></td><td class="sc">78.8%</td><td style="text-align:right">79.2k</td><td>—</td></tr>
   </table>
   <p class="note rv d3"><span class="i18n-en"><b>Where it stands:</b> Engram beats full-context by <b>+5.6</b> at ~10× fewer tokens — fully open and reproducible. 84.4% on the official 500-question judge, every per-question log published. <a href="https://github.com/ly-wang19/engram/blob/main/RESULTS.md" target="_blank">Raw logs + methodology</a>.</span><span class="i18n-zh"><b>它的定位:</b>Engram 超过裸全文(<b>+5.6 分</b>)且省约 10 倍 token,<b>全开源、可复现</b>。500 题官方判分 ≈84.4%,每题原始日志公开。<a href="https://github.com/ly-wang19/engram/blob/main/RESULTS.md" target="_blank">原始日志与方法</a>。</span></p>
   <div class="repro rv d4">
@@ -300,38 +304,42 @@ python eval/bench.py --data s --limit 500 --systems engram_lean,full_context ...
     <div class="chip rv d2"><span class="i18n-en"><b>Dual-process write / consolidate</b> · System-1 hot write (no LLM) + System-2 async extract & graph</span><span class="i18n-zh"><b>双过程写入 / 固化</b> · System-1 热写入(不调 LLM)+ System-2 异步抽取建图</span></div>
     <div class="chip rv d2"><span class="i18n-en"><b>Bi-temporal facts</b> · valid-time + transaction-time, <b>as-of queries</b>, knowledge-updates first-class</span><span class="i18n-zh"><b>双时间轴事实</b> · 有效时间 + 事务时间,<b>as-of 时点查询</b>、知识更新一等公民</span></div>
     <div class="chip rv d3"><span class="i18n-en"><b>Non-destructive conflict resolution</b> · slot + semantic + subsumption, LLM only when ambiguous; <b>invalidate (not delete), full provenance</b></span><span class="i18n-zh"><b>非破坏式冲突解决</b> · 精确槽 + 语义 + 子集,仅模糊时 LLM 裁决;<b>失效不删除、全溯源</b></span></div>
-    <div class="chip rv d3"><span class="i18n-en"><b>Hybrid retrieval</b> · semantic + BM25 lexical + graph n-hop + recency/salience, fused with <b>RRF</b> (optional rerank)</span><span class="i18n-zh"><b>混合检索</b> · 语义 + 词法 BM25 + 图 n 跳 + 时近/显著度,<b>RRF 融合</b>(可选重排)</span></div>
-    <div class="chip rv d4"><span class="i18n-en"><b>Typed memory</b> · episodic / semantic graph / profile / procedural / working, each with its own store & policy</span><span class="i18n-zh"><b>类型化记忆</b> · 情节 / 语义图谱 / 画像身份 / 程序性 / 工作记忆,各有存储与策略</span></div>
-    <div class="chip rv d4"><span class="i18n-en"><b>Salience decay + Reflector</b> · reinforce & forget, summary refresh, answer-verification loop</span><span class="i18n-zh"><b>显著度衰减 + Reflector</b> · 强化与遗忘、摘要刷新、答案验证回路</span></div>
+    <div class="chip rv d3"><span class="i18n-en"><b>Hybrid retrieval + segment reranking</b> · semantic + BM25 + graph n-hop + recency/salience fused with <b>RRF</b>; long sessions scored segment-by-segment without 512-token truncation</span><span class="i18n-zh"><b>混合检索 + 分段重排</b> · 语义 + BM25 + 图 n 跳 + 时近/显著度 <b>RRF 融合</b>；长会话按自然段落分段重排，消除 512-token 静默截断</span></div>
+    <div class="chip rv d4"><span class="i18n-en"><b>Sub-linear scaling + monotonic packing (v0.2.0)</b> · bounded lexical∪vector∪graph candidates, LanceDB tenant-filter pushdown (16.9× faster at 5k rows), zero-regression monotonic summary-reserve packing</span><span class="i18n-zh"><b>亚线性缩放 + 单调预算装配（v0.2.0）</b> · 有界候选索引、LanceDB 租户过滤下推（5k 行提速 16.9×）、467 题三档预算零回退的单调摘要保留装配</span></div>
+    <div class="chip rv d4"><span class="i18n-en"><b>CJK recall + multi-party identity</b> · dictionary-free CJK bigram tokenization (<code>hashing-cjk2</code>) &amp; per-speaker alias isolation across multi-party transcripts</span><span class="i18n-zh"><b>中文 CJK 召回 + 多人身份隔离</b> · 无词典重叠双字分词（<code>hashing-cjk2</code>）与多人对话按发言人隔离别名</span></div>
   </div>
   <p class="note rv d4" style="margin-top:24px"><span class="i18n-en">Everything pluggable: LLM / embedder / vector store / graph store sit behind interfaces with <b>zero-dep offline fallbacks</b> — <code>python scripts/check_zero_setup.py</code> runs with no key and no services.</span><span class="i18n-zh">一切可插拔:LLM / 嵌入器 / 向量库 / 图库都在接口背后,带<b>零依赖离线兜底</b> —— 不用 key、不用任何服务即可跑 <code>python scripts/check_zero_setup.py</code>。</span></p>
 </div></section>
 
 <!-- HOW TO CALL -->
 <section id="use"><div class="wrap">
-  <div class="eyebrow rv"><span class="i18n-en">Three lines to use it · zero setup</span><span class="i18n-zh">三行就能用 · 零搭建</span></div>
-  <h2 class="rv d1"><span class="i18n-en">How to <span class="hl">call it</span></span><span class="i18n-zh">怎么<span class="hl">调用</span></span></h2>
-  <p class="lead rv d2"><span class="i18n-en">Pick any Bearer key — that's your private memory namespace. Or <code>pip install</code> and self-host, data entirely on your own machine.</span><span class="i18n-zh">Bearer key 随便起一个,它就是你的私有记忆空间。也可以 <code>pip install</code> 自部署,数据全在自己机器。</span></p>
+  <div class="eyebrow rv"><span class="i18n-en">Zero setup · local first · no lock-in</span><span class="i18n-zh">零配置上手 · 本地优先 · 无锁定</span></div>
+  <h2 class="rv d1"><span class="i18n-en">Run it locally in <span class="hl">60 seconds</span></span><span class="i18n-zh">60 秒<span class="hl">本地跑起来</span></span></h2>
+  <p class="lead rv d2"><span class="i18n-en">Zero external services or API keys needed to try the full bi-temporal pipeline. Plug in MCP for Claude Code / Codex / Cursor or self-host with Docker when ready.</span><span class="i18n-zh">无需外部服务或 API key 即可完整体验双时间轴记忆闭环；需要时一键接 MCP（Claude Code / Codex / Cursor）或 Docker 自托管。</span></p>
   <div class="repro rv d3 i18n-en">
-<span class="c1"># Call the hosted API (any key = your isolated namespace):</span><br>
-B=http://42.193.220.197:8456 ; K=my-app<br>
-<span class="c1"># Remember (auto-extracts facts; records in your input's language):</span><br>
-curl -X POST $B/v1/remember -H "Authorization: Bearer $K" -d '{"content":"I do backend at ByteDance; favorite singer is Jay Chou"}'<br>
-<span class="c1"># Recall (lean context + an answer + token savings):</span><br>
-curl -X POST $B/v1/recall -H "Authorization: Bearer $K" -d '{"query":"who is my favorite singer?"}'
+<span class="c1"># 1) Try the zero-dependency offline demo &amp; benchmark harness:</span><br>
+git clone https://github.com/ly-wang19/engram &amp;&amp; cd engram<br>
+python examples/quickstart.py<br>
+python scripts/check_zero_setup.py<br>
+python eval/scaling.py --sizes 100,1000,5000 --trials 10<br><br>
+<span class="c1"># 2) Install with MCP server (package name: engram-temporal, import: engram):</span><br>
+pip install "engram-temporal[mcp] @ git+https://github.com/ly-wang19/engram.git"<br>
+engram-agent-bootstrap --local --namespace me
   </div>
   <div class="repro rv d3 i18n-zh">
-<span class="c1"># 直接调托管 API(任意 key = 你的隔离空间):</span><br>
-B=http://42.193.220.197:8456 ; K=my-app<br>
-<span class="c1"># 记一条(自动抽取事实,按原文语种记录):</span><br>
-curl -X POST $B/v1/remember -H "Authorization: Bearer $K" -d '{"content":"我在字节做后端,最爱周杰伦"}'<br>
-<span class="c1"># 召回(精炼上下文 + 答案 + 省 token):</span><br>
-curl -X POST $B/v1/recall -H "Authorization: Bearer $K" -d '{"query":"我喜欢哪个歌手"}'
+<span class="c1"># 1) 零依赖离线体验 + 缩放与证据校验：</span><br>
+git clone https://github.com/ly-wang19/engram &amp;&amp; cd engram<br>
+python examples/quickstart.py<br>
+python scripts/check_zero_setup.py<br>
+python eval/scaling.py --sizes 100,1000,5000 --trials 10<br><br>
+<span class="c1"># 2) 安装 MCP 服务（官方发行包名 engram-temporal，导入名 engram）：</span><br>
+pip install "engram-temporal[mcp] @ git+https://github.com/ly-wang19/engram.git"<br>
+engram-agent-bootstrap --local --namespace me
   </div>
-  <p class="note rv d4" style="margin-top:18px"><span class="i18n-en"><b>MCP</b> (persistent memory for Claude Desktop / Cursor): <code>pip install "engram-memory[mcp]" &amp;&amp; python -m engram.mcp</code> &nbsp;·&nbsp; <b>SDK / OpenAI-compatible</b>: point your base_url at the address above &nbsp;·&nbsp; full API in the repo's <code>API.md</code>.</span><span class="i18n-zh"><b>MCP</b>(给 Claude Desktop / Cursor 加持久记忆):<code>pip install "engram-memory[mcp]" &amp;&amp; python -m engram.mcp</code> &nbsp;·&nbsp; <b>SDK / OpenAI 兼容</b>:把 base_url 指到上面这个地址即可 &nbsp;·&nbsp; 完整接口见仓库 <code>API.md</code>。</span></p>
+  <p class="note rv d4" style="margin-top:18px"><span class="i18n-en"><b>Self-host</b>: <code>docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build</code> &nbsp;·&nbsp; <b>OpenAI-compatible API + TypeScript SDK + Web Console</b> included in repo (<code>API.md</code>).</span><span class="i18n-zh"><b>自托管</b>：<code>docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build</code> &nbsp;·&nbsp; 仓库内置 <b>OpenAI 兼容 API、TypeScript SDK 与 Web 控制台</b>（详见 <code>API.md</code>）。</span></p>
   <div class="cta rv d4" style="margin-top:24px">
-    <a class="b1" href="http://42.193.220.197:8456/ui" target="_blank"><span class="i18n-en">▶ Open the console (demo key: 1)</span><span class="i18n-zh">▶ 打开控制台(体验 key: 1)</span></a>
-    <a class="b2" href="https://github.com/ly-wang19/engram" target="_blank"><span class="i18n-en">★ GitHub / docs</span><span class="i18n-zh">★ GitHub / 文档</span></a>
+    <a class="b1" href="https://github.com/ly-wang19/engram" target="_blank"><span class="i18n-en">★ Star on GitHub</span><span class="i18n-zh">★ 去 GitHub 点 Star</span></a>
+    <a class="b2" href="https://arxiv.org/abs/2606.09900" target="_blank"><span class="i18n-en">📄 Read the paper (arXiv:2606.09900)</span><span class="i18n-zh">📄 阅读论文 (arXiv:2606.09900)</span></a>
   </div>
 </div></section>
 

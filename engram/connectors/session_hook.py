@@ -56,7 +56,7 @@ import sys
 import time
 from typing import Callable, Iterable, Optional
 
-from . import watch
+from . import agent_sessions, watch
 
 DEFAULT_DEADLINE_S = 180
 MAX_STDIN_BYTES = 1 << 20  # a hook payload is a few hundred bytes; anything larger is not one
@@ -68,7 +68,7 @@ MIN_BYTES = 2048
 
 # Injectable: a test that actually called os.setsid() would move the whole pytest process into a new
 # session. Everything else in this module is already parameterised, so this is the one global.
-_setsid: Callable[[], int] = os.setsid
+_setsid: Callable[[], int] = getattr(os, "setsid", lambda: 0)  # POSIX only; the hook is never run on Windows
 
 
 def _path_key(path: str) -> str:
@@ -232,10 +232,18 @@ def run(argv: Optional[list[str]] = None, *, stdin: Optional[str] = None,
     if st.st_size < MIN_BYTES:
         _say(f"hook {key12} skipped (under {MIN_BYTES} bytes)")
         return 0
+    excluded = agent_sessions.exclude_cwd_pattern()
+    cwd = agent_sessions.session_cwd(path) if excluded is not None else None
+    if cwd and excluded.search(cwd.replace("\\", "/")):
+        _say(f"hook {key12} skipped (excluded workspace)")  # same rule as find_sessions
+        return 0
     if (state.get("seen") or {}).get(path) == st.st_size:
         _say(f"hook {key12} skipped (seen)")
         return 0
-    if watch.load_claims(args.claims).get(path) == st.st_size:
+    if (state.get("non_conversational") or {}).get(path) == st.st_size:
+        _say(f"hook {key12} skipped (non-conversational)")
+        return 0
+    if watch.load_claims(args.claims, target=target).get(path) == st.st_size:
         _say(f"hook {key12} skipped (seen)")
         return 0
 
@@ -262,6 +270,9 @@ def run(argv: Optional[list[str]] = None, *, stdin: Optional[str] = None,
     # like success, so importing is not evidence on its own.
     ids = (result.get("sessions_by_path") or {}).get(path) or []
     closed = set(result.get("closed_ok") or [])
+    if path in (result.get("non_conversational_by_path") or {}):
+        _say(f"hook {key12} skipped (non-conversational) — nothing claimed")
+        return 0
     if not ids or not set(ids) <= closed:
         _say(f"hook {key12} failed: import or close did not complete — nothing claimed")
         return 0

@@ -35,11 +35,15 @@ class Config:
     candidate_k: int = 24  # per-retriever candidate pool before fusion
 
     # Candidate generation (scale path; CLAUDE.md Bet E). OFF by default: the retriever scans ALL of a
-    # user's live facts (exact, fine to ~thousands). When ON, it pulls a bounded ANN candidate pool from the
-    # vector store (∪ the query's graph-neighbor facts) instead — the sub-linear read path for large stores.
-    # EVAL-GATED before becoming default: ANN candidates can drop a lexical-strong / vector-weak fact, so
-    # validate ranking on the harness first (CLAUDE.md §4). When the pool covers all facts (small stores) the
-    # candidate set == the full scan, so results are unchanged.
+    # user's live facts (exact, fine to ~thousands).
+    #   * `bounded_candidates`: unions a lexical inverted index + vector search + graph-anchor facts and
+    #     completes single-valued conflict slots (engram/store/indexed.py). Provably identical to the full
+    #     scan when `candidate_pool` >= live fact count (tests/test_bounded_candidates.py).
+    #   * `ann_candidates`: legacy alias kept for backwards compatibility with existing callers/tests.
+    bounded_candidates: bool = False
+    candidate_pool: int = 400  # per-channel candidate budget before fusion when bounded_candidates is on
+    candidate_vector_channel: bool = True  # include vector channel in bounded_candidates (recall-safe default)
+    rerank_segment_words: int = 300  # max words per segment for cross-encoder reranking of long sessions
     ann_candidates: bool = False
     ann_pool: int = 200  # nearest candidates to pull from the ANN index when ann_candidates is on
     rrf_k: int = 60  # Reciprocal Rank Fusion constant
@@ -48,6 +52,10 @@ class Config:
     abstain_threshold: float = 0.45  # abstain if no attribute match AND best semantic sim below this
     evidence_planner: bool = True  # benchmark-neutral query -> evidence-shape routing for lean_context
     evidence_budgeting: bool = True  # intent-aware context packing instead of equal/raw truncation
+    packing_summary_fallback: bool = False  # restore existing summaries when raw detail is cut (monotonic reserve)
+    focused_excerpts: bool = False  # extract query-focused turn micro-excerpts across main-query top-K sessions
+    focused_excerpts_k: int = 10  # main-query candidate sessions scanned for focused micro-excerpts
+    update_recency_anchor: bool = False  # anchor current-state queries with the newest matching session + progression
     explicit_preference_extraction: bool = True  # extract I like/prefer/avoid style preference facts
     preference_object_filter: bool = True  # suppress weak explicit preference objects like "it"/"these ideas"
     preference_object_normalization: bool = True  # canonicalize "sound/idea of X" preference objects to X
@@ -57,6 +65,10 @@ class Config:
     aggregation_constraint_filter: bool = True  # mark numeric candidates that violate query constraints as EXCLUDE
     aggregation_pool_boost: bool = True  # count/list/sum questions consolidate a wider session pool (they need every occurrence)
     procedural_extraction: bool = True  # extract durable runbooks/how-to steps into typed procedure facts
+    # Characters of an agent-session transcript kept in memory (0 = all). Codex sessions average ~83k
+    # parsed chars and a year of them does not fit a desktop process; the summary and conclusions passes
+    # already read only a 24k head+tail window, and the transcript itself stays in the agent's own file.
+    agent_session_max_chars: int = 0
     session_outcomes: bool = True  # distil each session into decision/finding/lesson facts (one LLM
     #   call per session). ON by default. "The read path must stay byte-identical" was the reason to keep
     #   it off, and it is now the evidence that flipping it is safe: (1) nothing under eval/ calls

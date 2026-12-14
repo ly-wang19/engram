@@ -22,6 +22,7 @@ import { apiBaseUrl } from '../lib/api'
 import { copyText } from '../lib/clipboard'
 import { useAuth } from '../store/auth'
 import type { Policy } from '../types'
+import { ModelSettings, ConnectionSettings } from '../features/admin/ManagementSettings'
 
 export default function Settings() {
   const { data, isLoading, isError, error } = usePolicy()
@@ -92,6 +93,8 @@ export default function Settings() {
       />
 
       <CodexSetupCard />
+      <ModelSettings />
+      <ConnectionSettings />
 
       {/* headline: what to record */}
       <Card>
@@ -179,7 +182,7 @@ function CodexSetupCard() {
   const hasCodexWrites = codexSessions.length > 0
 
   const command = [
-    'python3 -m pip install -U "engram-memory[mcp] @ git+https://github.com/ly-wang19/engram.git"',
+    'python3 -m pip install -U "engram-temporal[mcp] @ git+https://github.com/ly-wang19/engram.git"',
     [
       'python3 -m engram.agent_setup',
       '--client codex',

@@ -6,7 +6,7 @@ Give any MCP client (Claude Desktop, Claude Code, Cursor, …) a persistent, bi-
 answer — instead of restuffing the whole history.
 
 Run it (stdio, for a desktop client):
-    pip install "engram-memory[mcp]"
+    pip install "engram-temporal[mcp]"
     python -m engram.mcp                       # local memory at ~/.engram/data, namespace 'me'
     ENGRAM_API_URL=http://localhost:8000 ENGRAM_API_KEY=sk-… python -m engram.mcp   # proxy a server
 
@@ -25,7 +25,7 @@ try:
     from mcp.types import ToolAnnotations
     from pydantic import Field
 except Exception as exc:  # noqa: BLE001
-    raise SystemExit('the MCP server needs the MCP SDK — `pip install "engram-memory[mcp]"`') from exc
+    raise SystemExit('the MCP server needs the MCP SDK — `pip install "engram-temporal[mcp]"`') from exc
 
 from .backends import Backend, make_backend
 
