@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://arxiv.org/abs/2606.09900"><img src="https://img.shields.io/badge/arXiv-2606.09900-b31b1b.svg" alt="arXiv:2606.09900"></a>
   <a href="https://ly-wang19.github.io/engram/"><img src="https://img.shields.io/badge/%E4%BA%A4%E4%BA%92%E5%8A%A8%E7%94%BB-%E6%BC%94%E7%A4%BA-22d3ee.svg" alt="在线动画演示"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v0.2.0-a78bfa.svg" alt="Release v0.2.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v0.2.1-a78bfa.svg" alt="Release v0.2.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0%20%2F%20Commercial-34d399.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/%E6%A0%B8%E5%BF%83%E4%BE%9D%E8%B5%96-%E9%9B%B6%E4%BE%9D%E8%B5%96-0f172a.svg" alt="零硬依赖">
@@ -29,7 +29,7 @@
 
 **Engram** 为 LLM 智能体提供跨会话、可审计的长期记忆：在无 LLM 阻塞的快写路径无损记录原始情节，在后台异步提炼原子事实与会话结论，沿**双时间轴**（*有效时间 valid time* + *事务时间 transaction time*）追踪事实演化，通过非破坏式失效（`supersedes` 演化链）解决矛盾，并以五路混合检索装配带溯源的精简上下文。
 
-> **v0.2.0 核心升级**：亚线性有界候选索引与 LanceDB 多租户过滤下推（**5k 行实测提速 16.9×**）、长会话分段交叉编码重排、单调摘要保留的上下文装配（**467 题冻结 LongMemEval_S 三档预算 0 来源丢失**）、查询聚焦微摘录与当前态时近锚定、CJK 重叠双字中文召回（`hashing-cjk2`）、多人会话发言人身份隔离、Windows CI 全绿，以及控制台 6 项持久管理闭环。官方发行包名已正式定为 **`engram-temporal`**（Python 导入名保持 `engram`）。
+> **v0.2.1 核心亮点**：在 LongMemEval_S 完整 500 题上测得 **86.0% vs 79.0%（+7.0 分，`p = 0.0003`，0/500 报错）**，上下文体积压缩 **9.5×**，全部 7/7 官方类目全胜或打平（`knowledge-update` **97.2%**、`temporal-reasoning` **83.5%**、`multi-session` **78.5%**）。内置相关性优先按时间摘要选择、极值比较聚合与时间/年龄子查询、说话人轮次分组微摘录、亚线性有界候选索引与 LanceDB 多租户过滤下推（**5k 行实测提速 16.9×**）、长会话分段交叉编码重排、单调摘要保留装配（**467 题冻结上下文 0 来源丢失**）、CJK 重叠双字召回（`hashing-cjk2`）与 Windows CI。官方发行包名：**`engram-temporal`**（Python 导入名保持 `engram`）。
 
 ---
 
@@ -44,25 +44,27 @@
 
 ## 基准成绩 —— LongMemEval_S（500 题全集，官方判分）
 
-在真实 [LongMemEval_S](https://github.com/xiaowu0162/LongMemEval) 基准上测得（**500 题**，每题约 50 段会话 / ~11.5 万 token 干扰上下文），采用**官方分类判分 prompt**（作答器 `doubao-seed-2.0-pro`，判分器 `DeepSeek-V3.2`，原始日志已提交至 [`results/run500_v3_main_deepseekjudge.jsonl`](results/run500_v3_main_deepseekjudge.jsonl)）：
+在真实 [LongMemEval_S](https://github.com/xiaowu0162/LongMemEval) 基准上测得（**500 题**，每题约 50 段会话 / ~11.5 万 token 干扰上下文），全部采用**官方分类判分 prompt**，每轮运行均提交完整 500 行原始 JSONL 日志，并在同一作答器与判分器下同场列出裸塞全文基线：
 
-| 系统 | 总分 | 平均上下文 token | 报错 | 说明 |
-|---|---:|---:|---:|---|
-| **Engram（`engram_lean`）** | **84.4%** | **7.9k** | 0 / 500 | 仅从检索到的精简切片作答，从不读全文 |
-| 裸塞全文基线（同作答器 + 同判分器） | 78.8% | 79.2k | 0 / 500 | 将全部历史塞进 prompt |
+### 最新实测 —— v0.2.1（2026-12-15，火山方舟 `doubao-seed-2.0-pro` + `DeepSeek-V4.1-Flash` 判分）
 
-**用约 10 倍更少的 token（7.9k vs 79.2k，省约 10×）领先裸全文基线 +5.6 分**，6 类题型赢下 4 类——优势最大的恰是长上下文最容易淹没信号的类别（**偏好 +30.0**、**多会话 +11.3**）：
+原始 500 行日志：[`results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl`](results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl) —— **领先全文 +7.0 分、上下文缩小 9.5×（McNemar `p = 0.0003`，95% 置信区间 `[+3.4, +10.6]`，0/500 报错）**，全部 **7/7 官方类目全胜或打平**：
 
-| 类别 | Engram（`engram_lean`） | 裸塞全文 | 差值 |
-|---|---:|---:|---:|
-| 单会话-助手 | 94.6% | 94.6% | 0.0 |
-| 单会话-用户 | **91.4%** | 82.9% | **+8.5** |
-| 知识更新 | 84.6% | **91.0%** | -6.4 |
-| 时间推理 | **83.5%** | 81.2% | **+2.3** |
-| 单会话-偏好 | **80.0%** | 50.0% | **+30.0** |
-| 多会话 | **78.2%** | 66.9% | **+11.3** |
+| 类别 | 题数 | Engram（`engram_lean`, v0.2.1） | 裸塞全文 | 差值 |
+|---|---:|---:|---:|---:|
+| 知识更新（knowledge-update） | 72 | **97.2%** | 94.4% | **+2.8** |
+| 单会话-助手（single-session-assistant） | 56 | **96.4%** | 96.4% | 0.0 |
+| 单会话-用户（single-session-user） | 64 | **95.3%** | 85.9% | **+9.4** |
+| 拒答（abstention） | 30 | **86.7%** | 86.7% | 0.0 |
+| 时间推理（temporal-reasoning） | 127 | **83.5%** | 74.0% | **+9.5** |
+| 多会话（multi-session） | 121 | **78.5%** | 72.7% | **+5.8** |
+| 单会话-偏好（single-session-preference） | 30 | **60.0%** | 33.3% | **+26.7** |
+| **总分** | **500** | **86.0%**（`8.4k` 词） | **79.0%**（`79.2k` 词） | **+7.0**（缩小 **9.5×**） |
 
-> 更早一次在已下线的火山版判分器上的运行得分为 **83.6% vs 73.2%（+10.4）**（9.6k vs 79k token）；两份原始日志、端点退役记录与完整方法学均固定保存在 [`RESULTS.md`](RESULTS.md)。
+### 历史全量 500 题留档（不同判分器，完整保留便于审计）
+
+- **2026-08-28（`DeepSeek-V3.2` 官方判分，[`results/run500_v3_main_deepseekjudge.jsonl`](results/run500_v3_main_deepseekjudge.jsonl)）**：**Engram（`engram_lean`）84.4%**（`7.9k`） vs **裸塞全文 78.8%**（`79.2k`）—— **用约 10 倍更少的 token（10×）领先 +5.6 分**（0/500 报错）。
+- **2026-06-27（已退役火山判分器，[`results/longmemeval_s_engram_lean_v2_final.jsonl`](results/longmemeval_s_engram_lean_v2_final.jsonl)）**：**Engram（`engram_lean`）83.6%**（`9.6k`） vs **裸塞全文 73.2%**（`79k`）—— **领先 +10.4 分**（0/500 报错）。完整方法学与一键复现命令均保存在 [`RESULTS.md`](RESULTS.md)。
 
 ### v0.2.0 算法与缩放实测诊断
 

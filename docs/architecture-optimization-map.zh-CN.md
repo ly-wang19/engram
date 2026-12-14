@@ -12,6 +12,15 @@
 这不是公开营销稿。任何对外性能主张仍以 `RESULTS.md`、`README.md`、`README.zh-CN.md`
 和已提交的 `results/*.jsonl` 原始日志为准。
 
+## 2026-12-15：v0.2.1 全量 500 题 LongMemEval_S 正式基线验收通过
+
+- **全量 500 题端到端 QA 验收（`results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl`）**：在 `v0.2.1`（`b9abd90f`）默认读路径上跑完 LongMemEval_S 全集 500 题（`volcano:doubao-seed-2-0-pro-260215` 作答 + `volcano:deepseek-v4.1-flash` 抽取与官方判分，`--reasoning --persona`，0/500 报错）：
+  - **总分**：`engram_lean` **86.0%（430/500）** vs `full_context` **79.0%（395/500）**，**+7.0 分**（McNemar `p = 0.0003`，95% 置信区间 `[+3.4, +10.6]`，63 胜 vs 28 负）；
+  - **上下文压缩**：平均 `8,364` vs `79,241` 词（**缩小 9.5×**）；
+  - **全部 7 个官方类目全胜或打平（0 类回退）**：`knowledge-update` **97.2%**（+2.8）、`single-session-assistant` **96.4%**（0.0）、`single-session-user` **95.3%**（+9.4）、`abstention` **86.7%**（0.0）、`temporal-reasoning` **83.5%**（+9.5）、`multi-session` **78.5%**（+5.8）、`single-session-preference` **60.0%**（+26.7）。
+- **复现工程保护（`engram/llm/providers.py`）**：为火山方舟（`volcano:` / `ark:` / `doubao:`）新增 `ENGRAM_ARK_THINKING=disabled` 开关与 `max_tokens <= 64` 自动禁用 thinking 保护，防止 8-token 判分调用被 `reasoning_content` 占满返回空正文，确保 `RESULTS.md` 给出的复现命令开箱即用。
+- **30 题 3 臂实测确认**：在同主干火山方舟 30 题三大难类目对照中，`v0.2.1` 默认读路径取得 **93.3%**（`v0.2.0` 90.0%、`full_context` 80.0%），而叠加 `+focused_excerpts,+update_recency_anchor,+packing_summary_fallback` 降为 86.7%（3.6k 摘录在 60k 预算下挤占摘要），实证维持三个 opt-in 开关默认 `False` 完全正确。
+
 ## 2026-12-14：v0.2.1 读路径精度迭代（相关性优先摘要装配、轮次分组微摘录与极值/时间子查询）
 
 - **相关性优先的按时间摘要选择**（`engram/memory.py::lean_context`）：修复 `SESSION SUMMARIES` 在 20+ 长摘要超出摘要预算上限时先按时间排序再从底部截断导致**较新且高相关性的黄金会话被静默裁掉**的根因——改为先按检索相关性顺序在摘要配额内保底选出子集，再将该子集按时间正序渲染，并剥离与 `[YYYY-MM-DD]` 前缀重复的 `- Date:` 冗余首行。

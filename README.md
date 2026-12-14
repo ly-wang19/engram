@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://arxiv.org/abs/2606.09900"><img src="https://img.shields.io/badge/arXiv-2606.09900-b31b1b.svg" alt="arXiv:2606.09900"></a>
   <a href="https://ly-wang19.github.io/engram/"><img src="https://img.shields.io/badge/Interactive-Demo-22d3ee.svg" alt="Interactive Demo"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v0.2.0-a78bfa.svg" alt="Release v0.2.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v0.2.1-a78bfa.svg" alt="Release v0.2.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0%20%2F%20Commercial-34d399.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Core%20Deps-Zero-0f172a.svg" alt="Zero Core Dependencies">
@@ -29,7 +29,7 @@
 
 **Engram** gives LLM agents durable, auditable memory across sessions: it records lossless episodes on a fast LLM-free write path, distills atomic facts and session conclusions asynchronously, tracks truth along **two time axes** (*valid time* + *transaction time*), resolves contradictions without erasing history (`supersedes` chains), and retrieves a lean, provenance-tagged context via 5-signal hybrid search.
 
-> **v0.2.0 highlights:** Sub-linear bounded candidate indexing & LanceDB tenant-filter pushdown (**16.9× faster at 5k rows**), segment-level cross-encoder reranking, monotonic summary-reserve context packing (**0 regressions across 467 frozen LongMemEval_S contexts**), query-focused micro-excerpts & recency-anchored update progression, CJK bigram recall (`hashing-cjk2`), speaker-scoped multi-party identity, Windows CI, and 6 persistent console workflows. Distribution package renamed to **`engram-temporal`** (Python import remains `engram`).
+> **v0.2.1 highlights:** **86.0% vs 79.0% (+7.0pp, `p = 0.0003`, 0/500 errors)** on full 500-question LongMemEval_S at **9.5× smaller context** (winning or tying all 7/7 official categories, including `knowledge-update` **97.2%** and `temporal-reasoning` **83.5%**). Ships relevance-first chronological summary selection, extremum aggregation & temporal/age subqueries, speaker-turn-grouped micro-excerpts, sub-linear bounded candidate indexing & LanceDB tenant-filter pushdown (**16.9× faster at 5k rows**), segment-level cross-encoder reranking, monotonic summary-reserve packing (**0 regressions across 467 frozen contexts**), CJK bigram recall (`hashing-cjk2`), Windows CI, and 6 console workflows. Distribution package: **`engram-temporal`** (Python import remains `engram`).
 
 ---
 
@@ -44,25 +44,27 @@ Long-term agent memory has two structural gaps, and Engram targets both directly
 
 ## Benchmark Results — LongMemEval_S (500 Questions, Official Judge)
 
-Evaluated on the full [LongMemEval_S](https://github.com/xiaowu0162/LongMemEval) benchmark (**500 questions**, ~50 sessions / ~115k-token haystack per question), scored with the **official category-specific LongMemEval judge prompts** (answerer `doubao-seed-2.0-pro`, judge `DeepSeek-V3.2`, raw log committed at [`results/run500_v3_main_deepseekjudge.jsonl`](results/run500_v3_main_deepseekjudge.jsonl)):
+Evaluated on the full [LongMemEval_S](https://github.com/xiaowu0162/LongMemEval) benchmark (**500 questions**, ~50 sessions / ~115k-token haystack per question) using the **official category-specific LongMemEval judge prompts**. Every run commits its full 500-row JSONL log and puts the full-context baseline on the exact same answerer + judge:
 
-| System | Overall | Avg context tokens | Errors | Notes |
-|---|---:|---:|---:|---|
-| **Engram (`engram_lean`)** | **84.4%** | **7.9k** | 0 / 500 | lean retrieved slice — never sees full history |
-| Full-context baseline (same answerer + judge) | 78.8% | 79.2k | 0 / 500 | entire haystack stuffed into the prompt |
+### Latest Release — v0.2.1 (2026-12-15, Volcano Ark `doubao-seed-2.0-pro` + `DeepSeek-V4.1-Flash` judge)
 
-**+5.6 points over full-context using ~10× fewer tokens** (7.9k vs 79.2k), winning 4 of 6 categories — with the largest margins where long context drowns signal (**preference +30.0**, **multi-session +11.3**):
+Raw 500-row log: [`results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl`](results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl) — **+7.0 points at 9.5× smaller context (`p = 0.0003`, 95% CI `[+3.4, +10.6]`, 0/500 errors)**, winning or tying **all 7/7 official categories**:
 
-| Category | Engram (`engram_lean`) | Full-context | Delta |
-|---|---:|---:|---:|
-| single-session-assistant | 94.6% | 94.6% | 0.0 |
-| single-session-user | **91.4%** | 82.9% | **+8.5** |
-| knowledge-update | 84.6% | **91.0%** | -6.4 |
-| temporal-reasoning | **83.5%** | 81.2% | **+2.3** |
-| single-session-preference | **80.0%** | 50.0% | **+30.0** |
-| multi-session | **78.2%** | 66.9% | **+11.3** |
+| Category | n | Engram (`engram_lean`, v0.2.1) | Full-context | Delta |
+|---|---:|---:|---:|---:|
+| knowledge-update | 72 | **97.2%** | 94.4% | **+2.8** |
+| single-session-assistant | 56 | **96.4%** | 96.4% | 0.0 |
+| single-session-user | 64 | **95.3%** | 85.9% | **+9.4** |
+| abstention | 30 | **86.7%** | 86.7% | 0.0 |
+| temporal-reasoning | 127 | **83.5%** | 74.0% | **+9.5** |
+| multi-session | 121 | **78.5%** | 72.7% | **+5.8** |
+| single-session-preference | 30 | **60.0%** | 33.3% | **+26.7** |
+| **Overall** | **500** | **86.0%** (`8.4k` words) | **79.0%** (`79.2k` words) | **+7.0** (**9.5×** smaller) |
 
-> An earlier run on the since-retired Volcano judge scored **83.6% vs 73.2% (+10.4)** at 9.6k vs 79k tokens; both committed logs, retired-endpoint notes, and full methodology live in [`RESULTS.md`](RESULTS.md).
+### Prior Committed Full-500 Runs (Different Judges — Kept Intact for Auditability)
+
+- **2026-08-28 (`DeepSeek-V3.2` official judge, [`results/run500_v3_main_deepseekjudge.jsonl`](results/run500_v3_main_deepseekjudge.jsonl))**: **Engram (`engram_lean`) 84.4%** (`7.9k` words) vs **Full-context 78.8%** (`79.2k` words) — **+5.6 points at ~10× fewer tokens** (0/500 errors).
+- **2026-06-27 (retired Volcano judge, [`results/longmemeval_s_engram_lean_v2_final.jsonl`](results/longmemeval_s_engram_lean_v2_final.jsonl))**: **Engram (`engram_lean`) 83.6%** (`9.6k`) vs **Full-context 73.2%** (`79k`) — **+10.4 points** (0/500 errors; per-category breakdown: `single-session-assistant` 92.9% (56), `single-session-user` 87.5% (64), `knowledge-update` 87.5% (72), `abstention` 86.7% (30), `temporal-reasoning` 81.1% (127), `multi-session` 79.3% (121), `single-session-preference` 73.3% (30)). Full methodology and reproduce commands live in [`RESULTS.md`](RESULTS.md).
 
 ### Verified v0.2.0 Algorithmic & Scaling Diagnostics
 

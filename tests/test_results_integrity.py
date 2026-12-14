@@ -436,3 +436,46 @@ def test_compute_stats_prints_committed_backbone_summary():
     assert "doubao-pro" in out
     assert "doubao-flash" in out
     assert "lean-full gap range across committed backbones: +3.0..+12.2 points" in out
+
+
+def test_v021_full500_log_matches_published_metrics():
+    log = ROOT / "results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl"
+    assert validate_bench_log(log, expected_rows=500, require_complete=True) == []
+
+    lean = _metrics(log, "engram_lean")
+    fc = _metrics(log, "full_context")
+    assert lean["n"] == 500 and lean["errors"] == 0 and lean["accuracy"] == 86.0
+    assert fc["n"] == 500 and fc["errors"] == 0 and fc["accuracy"] == 79.0
+    assert round(float(lean["accuracy"]) - float(fc["accuracy"]), 1) == 7.0
+    assert lean["avg_tokens"] == 8364 and fc["avg_tokens"] == 79241
+
+    cats = _category_metrics(log, "engram_lean")
+    assert cats == {
+        "knowledge-update": (97.2, 72),
+        "single-session-assistant": (96.4, 56),
+        "single-session-user": (95.3, 64),
+        "abstention": (86.7, 30),
+        "temporal-reasoning": (83.5, 127),
+        "multi-session": (78.5, 121),
+        "single-session-preference": (60.0, 30),
+    }
+
+    for rel in ("RESULTS.md", "README.md", "README.zh-CN.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "86.0%" in text and "79.0%" in text and "+7.0" in text and "9.5×" in text
+        assert "results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl" in text
+
+
+def test_volcano_ark_thinking_disabled_for_small_max_tokens_and_env(monkeypatch):
+    from engram.llm.providers import make_llm
+
+    monkeypatch.delenv("ENGRAM_ARK_THINKING", raising=False)
+    judge = make_llm("volcano:deepseek-v4.1-flash", max_tokens=8)
+    assert judge.kwargs.get("extra_body", {}).get("thinking") == {"type": "disabled"}
+
+    default_ans = make_llm("volcano:doubao-seed-2-0-pro-260215", max_tokens=1500)
+    assert "extra_body" not in default_ans.kwargs
+
+    monkeypatch.setenv("ENGRAM_ARK_THINKING", "disabled")
+    disabled_ans = make_llm("volcano:doubao-seed-2-0-pro-260215", max_tokens=1500)
+    assert disabled_ans.kwargs.get("extra_body", {}).get("thinking") == {"type": "disabled"}

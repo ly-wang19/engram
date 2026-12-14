@@ -63,6 +63,17 @@ def make_llm(name: str, **overrides):
         )
     # Volcano Engine / 火山方舟 (ByteDance Ark) — OpenAI-compatible; models by name or endpoint id (ep-...)
     if n.startswith(("volcano:", "ark:", "doubao:")):
+        # Ark reasoning models default to thinking mode; tiny max_tokens calls (e.g. 8-token judges)
+        # or explicit ENGRAM_ARK_THINKING=disabled must disable thinking so reasoning tokens never
+        # starve `content` into an empty reply.
+        thinking_flag = os.environ.get("ENGRAM_ARK_THINKING", "").strip().lower()
+        max_tok = overrides.get("max_tokens")
+        if thinking_flag in ("0", "false", "off", "disabled") or (
+            isinstance(max_tok, int) and max_tok <= 64
+        ):
+            extra_body = dict(overrides.get("extra_body") or {})
+            extra_body.setdefault("thinking", {"type": "disabled"})
+            overrides["extra_body"] = extra_body
         return LiteLLMClient(
             f"openai/{n.split(':', 1)[1]}",
             api_base=os.environ.get("ARK_BASE_URL", "https://ark.cn-beijing.volces.com/api/v3"),
