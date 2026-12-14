@@ -41,6 +41,63 @@ with the **same answerer and judge applied to every system** in the harness; bot
 
 ---
 
+## Latest verified measurement — v0.2.1 full 500 (2026-12-15, Volcano Ark DeepSeek-V4.1-Flash judge)
+
+Release `v0.2.1` (commit `b9abd90f`), full **500 questions**, **0 errors** on both systems, raw log
+committed and format-validated at
+[`results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl`](results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl):
+
+| System | Overall | Avg context size (words) | p50 / p95 latency | Errors |
+|---|---:|---:|---:|---:|
+| **Engram (`engram_lean`, v0.2.1)** | **86.0%** (430/500) | **8,364** | 51.7s / 84.4s | 0 / 500 |
+| full-context baseline (same answerer + judge) | 79.0% (395/500) | 79,241 | 9.6s / 20.5s | 0 / 500 |
+
+- **Statistical significance (`eval/significance.py`)**: **+7.0 points** at **9.5× smaller context**
+  (`p = 0.0003`, paired bootstrap 95% CI `[+3.4, +10.6]`; 63 Engram-only wins vs 28 full-context-only wins,
+  367 both right, 42 both wrong).
+- **Wins or ties all 7 official categories** (including `abstention`, zero category regressions):
+
+| Category | n | Engram (`engram_lean`) | full-context | Delta |
+|---|---:|---:|---:|---:|
+| knowledge-update | 72 | **97.2%** | 94.4% | **+2.8** |
+| single-session-assistant | 56 | **96.4%** | 96.4% | 0.0 |
+| single-session-user | 64 | **95.3%** | 85.9% | **+9.4** |
+| abstention | 30 | **86.7%** | 86.7% | 0.0 |
+| temporal-reasoning | 127 | **83.5%** | 74.0% | **+9.5** |
+| multi-session | 121 | **78.5%** | 72.7% | **+5.8** |
+| single-session-preference | 30 | **60.0%** | 33.3% | **+26.7** |
+| **Overall** | **500** | **86.0%** | **79.0%** | **+7.0** |
+
+> [!NOTE]
+> **Judge disclosure:** this run uses `volcano:deepseek-v4.1-flash` (`ENGRAM_ARK_THINKING=disabled`) as
+> extractor + official-prompt judge and `volcano:doubao-seed-2-0-pro-260215` as answerer on the Volcano
+> Ark endpoint (`ARK_BASE_URL`). Because the judge differs from both the 2026-08-28 DeepSeek-V3.2 run
+> (84.4% vs 78.8%) and the 2026-06-27 retired-judge run (83.6% vs 73.2%), treat each run's internal
+> `engram_lean` vs `full_context` margin as the primary apples-to-apples comparison.
+
+```bash
+# Reproduce the v0.2.1 full-500 measurement (requires ARK_API_KEY; optional ARK_BASE_URL)
+ENGRAM_ARK_THINKING=disabled HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python eval/bench.py \
+    --data s --limit 500 \
+    --systems engram_lean,full_context \
+    --answerer volcano:doubao-seed-2-0-pro-260215 \
+    --judge volcano:deepseek-v4.1-flash \
+    --extractor volcano:deepseek-v4.1-flash \
+    --embedder bge-small --reasoning --persona \
+    --chunks 2 --topk 15 --extract-k 8 --summ-k 28 --n-summaries 28 \
+    --workers 3 --resume \
+    --out results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl
+
+python eval/report.py results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl
+python eval/validate_results.py --expected-rows 500 --require-complete \
+    --system engram_lean --system full_context results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl
+python eval/significance.py --system-a engram_lean --system-b full_context \
+    results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl \
+    results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl
+```
+
+---
+
 ## Current-code measurement (2026-08-28, deepseek official judge)
 
 Current `main`, full 500 questions, **0 errors**, log committed and format-validated

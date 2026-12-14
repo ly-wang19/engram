@@ -22,6 +22,7 @@ EVIDENCE_REQUIREMENTS: dict[Path, tuple[str, ...]] = {
     ROOT / "results/bb_flash.jsonl": ("engram_lean", "full_context"),
     ROOT / "results/longmemeval_s_engram_lean_v2_final.jsonl": ("engram_lean",),
     ROOT / "results/longmemeval_s_volcano_doubao_deepseekjudge.jsonl": ("full_context",),
+    ROOT / "results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl": ("engram_lean", "full_context"),
 }
 CONSOLE_HELP_MODULES = (
     "engram.agent_doctor",

@@ -191,3 +191,16 @@
 - **遗留 / 下一步**:
   1. 三个 opt-in 开关继续保持默认 `False`，待 DashScope 充值或切稳定商用 API 后在 500 题全集复测 QA 再决定是否默认开启；
   2. 待用户在外部 Chrome 登录 GitHub / PyPI / npm 后，完成 Social Preview 上传、PyPI Trusted Publisher 与 npm `NPM_TOKEN` 绑定，并触发 `.github/workflows/release.yml` 发布 `engram-temporal@0.2.1`。
+
+---
+
+- **Agent**: Antigravity · **日期**: 2026-12-15 · **v0.2.1 全量 500 题 LongMemEval_S 正式基线（86.0% vs 79.0%，p=0.0003）+ GitHub Social Preview 上线**
+- **做了什么**:
+  1. **GitHub Social Preview 封面正式上线**：通过外部 Chrome 直接上传 1280×640 封面至 `https://github.com/ly-wang19/engram/settings` 并校验线上加载正常（`repository-images.githubusercontent.com/1259537705/2417cff8-96fe-435e-b2d4-e4dde9206b34`）。
+  2. **完成 30 题 3 臂火山方舟对照**（`volcano:doubao-seed-2-0-pro-260215` + `volcano:deepseek-v4.1-flash`）：`v0.2.1` 默认路径 **93.3%**（`100% KU / 100% MS / 80% TR`）> `v0.2.0` **90.0%** > `v0.2.1 + opt-in` **86.7%** > `full_context` **80.0%**，实证 `v0.2.1` 默认路径净胜且维持 opt-in 开关默认关闭完全正确。
+  3. **完成完整 500 题 LongMemEval_S `v0.2.1` 正式基准跑分并入库**：
+     - 原始日志：`results/longmemeval_s_v021_doubao_pro_dsv41judge.jsonl`（500/500 完整、0 报错，`eval/validate_results.py` 通过）；
+     - 成绩：**`engram_lean` 86.0%（430/500） vs `full_context` 79.0%（395/500），+7.0pp，上下文 8,364 vs 79,241 词（9.5× 缩小），McNemar `p = 0.0003`（95% CI `[+3.4, +10.6]`，63 胜 vs 28 负）**，7/7 官方类目全胜或打平（`knowledge-update` **97.2%**、`single-session-assistant` **96.4%**、`single-session-user` **95.3%**、`abstention` **86.7%**、`temporal-reasoning` **83.5%**、`multi-session` **78.5%**、`single-session-preference` **60.0%**）。
+  4. **可复现性补强**：在 `engram/llm/providers.py` 为火山方舟加入 `ENGRAM_ARK_THINKING=disabled` 与 `max_tokens <= 64` 自动禁用 thinking 保护；在 `scripts/check_zero_setup.py`、`tests/test_results_integrity.py`、`RESULTS.md`、`README.md`、`README.zh-CN.md` 与 `docs/architecture-optimization-map.zh-CN.md` 完成日志登记、指标一致性锁测与复现命令同步。
+- **遗留 / 下一步**:
+  1. 外部 Chrome 中 PyPI 邮箱已验证，现停在 `Confirm password · PyPI`（开启 2FA），npm 停在 `Sign In`——待用户完成 2FA / 登录，即可一键绑定 PyPI Trusted Publisher / `NPM_TOKEN` 并触发 `.github/workflows/release.yml` 发布 `engram-temporal@0.2.1`。
