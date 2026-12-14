@@ -15,6 +15,12 @@
 
 ## 0. 阅读入口
 
+### 2026-12-14：v0.2.1 读路径精度、轮次分组微摘录与相关性优先摘要装配
+
+- 证据规划层（`engram/retrieve/evidence.py`）：新增极值比较正则 `_EXTREMUM_AGG_RE` 触发聚合证据；新增 `_temporal_subqueries` 对冒号事件列表、间隔/先后比较与“某事件时多少岁”两跳问法生成分事件子查询；聚合候选与证据表（`engram/retrieve/aggregate.py`、`engram/memory.py::_aggregation_block`）统一改为按时间由旧到新排序。
+- 上下文装配与摘要选择层（`engram/memory.py::lean_context`）：`SESSION SUMMARIES` 在启用证据预算时先按检索相关性顺序在摘要配额内选择子集，再按 `event_time` 正序渲染并去除重复的 `- Date:` 首行，避免高相关性较新会话被时间排序后的底部截断误删；非偏好类事实/聚合/时间查询将 `USER PROFILE:` 延后至主证据块之后；`timeline=True`（非 `current_state`）仅渲染一份正序 `TIMELINE` 避免与 `FACTS` 重复。
+- 聚焦微摘录层（`engram/retrieve/excerpts.py`、`engram/memory.py`）：`_split_turns` 按说话人前缀聚合多行对话轮次，避免 `assistant:` 列表项逃逸角色降权；支持第一人称 `user:` 偏好、数值/金额证据加分与句中心裁剪，并将 `need.subqueries` 召回的会话并入 `main_pool_eps`。在 60 题（30 开发 + 30 不相交留出，136 个黄金会话）上验证默认路径覆盖 `87.5% → 93.4%`（`+8/-0`），opt-in 原文轮次存活 `76.5% → 84.6%`（`+11/-0`）。
+
 ### 2026-12-14：v0.2.0 读路径缩放、分段重排与证据装配升级
 
 - 检索与索引层：新增纯标准库倒排与槽成员索引 `engram/store/indexed.py`（`FactIndex` / `IndexedVectorStore`），在 `Config.bounded_candidates=True` 时通过全局 `CorpusStats` 与单值槽补全实现有界候选融合；`LanceDBVectorStore` 提升 `user_id` 为原生列并支持 `prefilter=True` 过滤与单键直查；`InMemoryGraphStore` 新增 `entities_by_terms` 词项索引，`HybridRetriever.graph_excluded_entity_ids` 增加否定提示词前置短路。

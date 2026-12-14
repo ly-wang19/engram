@@ -38,7 +38,8 @@ _PERSONA_SYSTEM = (
     "active vs past where the dates show it.\n"
     "  CONSTRAINTS & GOALS: needs, limits, allergies, current plans, what they're working toward.\n"
     "  STYLE: how they prefer to be helped / standing instructions, if stated.\n"
-    "Specifics only (names, brands, places, numbers); only what the facts support — do not invent. Tight."
+    "Specifics only (names, brands, places, numbers); ONLY what the facts explicitly state — NEVER invent "
+    "or fill in numbers, page counts, prices, dates, or world-knowledge details not in the facts. Tight."
 )
 
 

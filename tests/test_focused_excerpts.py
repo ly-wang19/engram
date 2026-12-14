@@ -183,3 +183,184 @@ def test_new_readpath_flags_default_off():
     assert cfg.focused_excerpts is False
     assert cfg.update_recency_anchor is False
     assert cfg.packing_summary_fallback is False
+
+
+def test_multiline_assistant_bullets_stay_tagged_and_lose_to_user_turn():
+    """Continuation bullet lines inside an assistant reply must stay under the assistant role
+    and never outscore the user's own dated statement on a first-person query."""
+    ep = _ep(
+        "user: That's fascinating! I attended the Ancient Civilizations exhibit at the Metropolitan Museum of Art today.\n"
+        "assistant: Here are more art-related events you might enjoy:\n"
+        "* **ISAW lecture series**: Hosts art-related events and ancient history lectures.\n"
+        "* **Downtown Gallery Walk**: Monthly art-related event with local artists.\n"
+        "* **Sculpture Symposium**: Annual art-related event held in autumn.",
+        "s_art",
+        1700000000,
+    )
+    out = extract_focused_excerpts(
+        "I mentioned that I participated in an art-related event two weeks ago. Where was that event held at?",
+        [ep],
+        max_chars_per_session=260,
+    )
+    assert "Metropolitan Museum of Art" in out
+    assert "ISAW lecture series" not in out
+
+
+def test_quantitative_bonus_and_sentence_centered_excerpt_preserve_tail_amount():
+    """On spending/extremum queries, turns with numeric/currency evidence outrank generic chatter,
+    and sentence-centered clipping preserves the amount even when it sits at the end of a long turn."""
+    long_filler = "I have been planning weekly meals with chicken breast and vegetables for the whole family. " * 4
+    ep = _ep(
+        f"user: {long_filler}By the way, I placed an online order with Thrive Market last month and spent around $150.\n"
+        "assistant: Thrive Market is great for sustainable grocery shopping!\n"
+        "user: Speaking of grocery shopping, can you recommend reusable bags for grocery shopping?",
+        "s_thrive",
+        1700000000,
+    )
+    out = extract_focused_excerpts(
+        "Which grocery store did I spend the most money at in the past month?",
+        [ep],
+        max_chars_per_session=240,
+    )
+    assert "Thrive Market" in out
+    assert "$150" in out
+
+
+def test_first_person_user_turn_preference_avoids_assistant_recommendation_wall():
+    ep = _ep(
+        "user: I used fresh lime juice in my cocktail recipe last night.\n"
+        "assistant: You should also try orange zest, blood orange, yuzu, and tangerine in cocktails!",
+        "s_citrus",
+        1700000000,
+    )
+    out = extract_focused_excerpts(
+        "How many different types of citrus fruits have I used in my cocktail recipes?",
+        [ep],
+        max_chars_per_session=480,
+    )
+    assert "lime juice" in out
+    assert "blood orange" not in out
+
+
+def test_relevance_first_chronological_summary_selection_keeps_high_rank_newer_session():
+    """When verbose summaries exceed the summary cap, high-relevance newer sessions must survive
+    (selected by relevance first, then sorted chronologically), and redundant Date echo lines stripped."""
+    mem = Memory(config=Config(evidence_budgeting=True, evidence_planner=False))
+    user = "u"
+    base_ts = 1700000000.0
+    # 18 older, verbose noise sessions
+    for i in range(18):
+        ep = mem.add(f"user: Routine gardening log entry {i} about soil and compost.", user_id=user, session_id=f"old_{i}", event_time=base_ts + i * 86400)
+        ep.summary = f"- Date: {fmt_date(ep.event_time)}\n- Routine gardening summary {i}: " + ("compost details " * 55)
+        ep.summary_embedding = mem.embedder.embed(ep.summary)
+        mem.summary_vec.upsert(ep.id, ep.summary_embedding, ep)
+    # 1 newer, highly relevant target session
+    target = mem.add("user: I visited the Metropolitan Museum of Art Ancient Civilizations exhibit.", user_id=user, session_id="s_met", event_time=base_ts + 30 * 86400)
+    target.summary = f"- Date: {fmt_date(target.event_time)}\n- Attended Ancient Civilizations exhibit at Metropolitan Museum of Art."
+    target.summary_embedding = mem.embedder.embed(target.summary)
+    mem.summary_vec.upsert(target.id, target.summary_embedding, target)
+
+    # Tight budget (12000c => summary cap ~4200c) forces summary selection below all 19 summaries.
+    ctx = mem.lean_context(
+        "Where was the Ancient Civilizations art exhibit held?",
+        user_id=user,
+        n_summaries=25,
+        n_chunks=0,
+        n_facts=0,
+        persona=False,
+        char_budget=12_000,
+    )
+    assert "Metropolitan Museum of Art" in ctx
+    assert "- Date:" not in ctx
+    # Rendered summary dates stay strictly non-decreasing (chronological).
+    import re
+    summ_part = ctx.split("SESSION SUMMARIES")[1]
+    dates = re.findall(r"- \[(\d{4}-\d{2}-\d{2})\]", summ_part)
+    assert dates == sorted(dates) and len(dates) >= 2
+
+
+def test_extremum_aggregation_and_temporal_subqueries():
+    from engram.retrieve.evidence import plan_evidence
+
+    ext = plan_evidence("Which grocery store did I spend the most money at in the past month?")
+    assert ext.aggregation is True
+
+    order = plan_evidence(
+        "Which three events happened in order from first to last: the museum tour, the jazz concert, and the hiking trip?"
+    )
+    assert order.timeline is True
+    assert any("museum tour" in s.lower() for s in order.subqueries)
+    assert any("jazz concert" in s.lower() for s in order.subqueries)
+    assert any("hiking trip" in s.lower() for s in order.subqueries)
+
+    age = plan_evidence("How old was I when I moved to Seattle?")
+    assert any("age" in s.lower() for s in age.subqueries)
+    assert any("seattle" in s.lower() for s in age.subqueries)
+
+    # Guardrail: wake-up time multi-session lookup keeps aggregation coverage intact.
+    wake = plan_evidence("What time do I wake up on Tuesdays and Thursdays?")
+    assert wake.aggregation is True
+
+
+def test_aggregation_candidates_sorted_chronologically():
+    from engram.retrieve.aggregate import AggregationCandidate, dedupe_aggregation_candidates
+
+    cands = [
+        AggregationCandidate(
+            canonical_item="zebra exhibit",
+            raw_item="zebra exhibit",
+            item_type="event",
+            action="visited",
+            action_raw="visited",
+            date=1678406400.0,  # 2023-03-10
+            evidence="Visited zebra exhibit",
+            include=True,
+        ),
+        AggregationCandidate(
+            canonical_item="alpine museum",
+            raw_item="alpine museum",
+            item_type="event",
+            action="visited",
+            action_raw="visited",
+            date=1684540800.0,  # 2023-05-20
+            evidence="Visited alpine museum",
+            include=True,
+        ),
+        AggregationCandidate(
+            canonical_item="modern gallery",
+            raw_item="modern gallery",
+            item_type="event",
+            action="visited",
+            action_raw="visited",
+            date=1672876800.0,  # 2023-01-05
+            evidence="Visited modern gallery",
+            include=True,
+        ),
+    ]
+    ordered = dedupe_aggregation_candidates(cands)
+    assert [c.canonical_item for c in ordered] == ["modern gallery", "zebra exhibit", "alpine museum"]
+
+
+def test_deferred_profile_and_deduped_timeline_in_lean_context():
+    mem = Memory(config=Config(evidence_planner=True))
+    t0 = 1700000000.0
+    mem.add("user: I moved to Portland in spring.", user_id="u", session_id="s1", event_time=t0)
+    mem.add("user: I started cycling to work in summer.", user_id="u", session_id="s2", event_time=t0 + 86400 * 60)
+    mem.consolidate()
+    mem._persona_at = lambda _u, _a: "Lives in Portland; enjoys cycling and espresso."
+
+    # Preference query keeps USER PROFILE leading at the top.
+    ctx_pref = mem.lean_context("Can you recommend a nice bicycle helmet for me?", user_id="u", persona=True)
+    assert ctx_pref.startswith("USER PROFILE:")
+
+    # Pure temporal query defers USER PROFILE after primary evidence and avoids duplicating FACTS + TIMELINE.
+    ctx_temp = mem.lean_context(
+        "Which happened first, moving to Portland or starting cycling?",
+        user_id="u",
+        persona=True,
+        timeline=True,
+    )
+    assert "TIMELINE (oldest to newest" in ctx_temp
+    assert "FACTS (current, dated):" not in ctx_temp
+    assert "USER PROFILE:" in ctx_temp
+    assert ctx_temp.index("TIMELINE (oldest to newest") < ctx_temp.index("USER PROFILE:")

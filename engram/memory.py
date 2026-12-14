@@ -1914,8 +1914,11 @@ class Memory:
         if not rows:
             return ""
         rows.sort(key=lambda x: (-x[0], x[1]))
+        # Keep the top-`limit` highest-signal rows, then emit them strictly oldest -> newest so
+        # counting, date-window filtering, and chronological ordering read naturally top-to-bottom.
+        selected_rows = sorted(rows[:limit], key=lambda x: (x[1], -x[0]))
         lines = ["date | source | evidence", "--- | --- | ---"]
-        for _, t, source, evidence in rows[:limit]:
+        for _, t, source, evidence in selected_rows:
             lines.append(f"{fmt_date(t)} | {source} | {evidence}")
         evidence = (
             "AGGREGATION EVIDENCE (dedupe before counting/listing; include candidate names and key "
@@ -2439,12 +2442,19 @@ class Memory:
             queries += AgenticRetriever(self, self.llm)._subqueries(query)
 
         # The L3 persona is free-text synthesis and may fold in sensitive facts; redacted contexts are
-        # structured-facts-only, so we drop it entirely.
+        # structured-facts-only, so we drop it entirely. For preference/identity queries it leads; for
+        # pure factual/counting/temporal queries we defer it after primary evidence so synthesized
+        # prose never overrides quoted user transcripts.
+        deferred_profile_block: Optional[str] = None
         if persona and not redact_sensitive:
             p = self._persona_at(user, as_of)
             if p:
                 label = "USER PROFILE" if as_of is None else f"USER PROFILE (as of {fmt_date(as_of)})"
-                blocks.append(f"{label}:\n{p}")
+                profile_block = f"{label}:\n{p}"
+                if need is not None and not need.preference and (need.aggregation or need.timeline or need.exact_lookup or need.duration):
+                    deferred_profile_block = profile_block
+                else:
+                    blocks.append(profile_block)
 
         # WORKING MEMORY: the current session's ephemeral state ("today my throat hurts", this-trip intent)
         # — surfaced so the answer reflects "right now", but never consolidated to long-term or the profile.
@@ -2484,9 +2494,20 @@ class Memory:
         if all_facts:
             for f in all_facts:  # reinforcement-on-access: surfaced facts stay salient (spacing effect)
                 reinforce(f, self.config.access_boost)
-            by_date = sorted(all_facts, key=lambda f: f.valid_at, reverse=True)  # latest first (updates)
-            fl = "\n".join(f"- [{fmt_date(f.valid_at)}] {f.text}" for f in by_date)
-            blocks.append(f"FACTS (current, dated):\n{fl}")
+            # When `timeline=True` (and not a current-state query), emit facts ONCE chronologically
+            # rather than duplicating the exact same lines under both FACTS and TIMELINE.
+            if timeline and not (need is not None and need.current_state):
+                chrono = sorted(all_facts, key=lambda f: f.valid_at)
+                tl = "\n".join(f"- {fmt_date(f.valid_at)}: {f.text}" for f in chrono)
+                blocks.append(f"TIMELINE (oldest to newest — use for ordering and durations):\n{tl}")
+            else:
+                by_date = sorted(all_facts, key=lambda f: f.valid_at, reverse=True)  # latest first (updates)
+                fl = "\n".join(f"- [{fmt_date(f.valid_at)}] {f.text}" for f in by_date)
+                blocks.append(f"FACTS (current, dated):\n{fl}")
+                if timeline:
+                    chrono = sorted(all_facts, key=lambda f: f.valid_at)
+                    tl = "\n".join(f"- {fmt_date(f.valid_at)}: {f.text}" for f in chrono)
+                    blocks.append(f"TIMELINE (oldest to newest — use for ordering and durations):\n{tl}")
             if need is not None and need.current_state:
                 state = self._current_state_block(all_facts)
                 if state:
@@ -2495,13 +2516,6 @@ class Memory:
                 prefs = self._preference_block(user, query, all_facts)
                 if prefs:
                     blocks.append(prefs)
-            # TIMELINE: the same facts oldest->newest with explicit gaps, so 'first / most-recent / how long
-            # between' is read off the order and the date arithmetic is set up for the model rather than
-            # left to mental math (the temporal category's main failure mode).
-            if timeline:
-                chrono = sorted(all_facts, key=lambda f: f.valid_at)
-                tl = "\n".join(f"- {fmt_date(f.valid_at)}: {f.text}" for f in chrono)
-                blocks.append(f"TIMELINE (oldest to newest — use for ordering and durations):\n{tl}")
             if need is not None and need.multi_hop:
                 paths = self._graph_paths_block(query, user, as_of, redact_sensitive=redact_sensitive)
                 if paths:
@@ -2620,6 +2634,13 @@ class Memory:
         if need_main_pool:
             pool_k = max(n_chunks + 2, self.config.focused_excerpts_k)
             main_pool_eps = self.retrieve_episodes(query, user, pool_k, as_of=as_of)
+            if need is not None and need.subqueries:
+                seen_pool = {e.id for e in main_pool_eps}
+                for sq in need.subqueries:
+                    for ep in self.retrieve_episodes(sq, user, max(2, n_chunks), as_of=as_of):
+                        if ep.id not in seen_pool:
+                            seen_pool.add(ep.id)
+                            main_pool_eps.append(ep)
 
         if (
             self.config.update_recency_anchor
@@ -2659,11 +2680,44 @@ class Memory:
                 if len(aggregation_eps) >= 12:
                     break
 
+        default_budget = char_budget == 60_000
+        eff_budget = char_budget
+        if default_budget:
+            full_chars = sum(len(ep.content) for ep in self.episodes_doc.values() if ep.user_id == user)
+            if full_chars:
+                # Tiny histories still need enough room for profile + facts + one chunk; otherwise the
+                # even block fitter can cut short durable project rules exactly where the constraint lives.
+                eff_budget = min(char_budget, max(2048, full_chars * 3 - 1))
+
         if summaries:
-            chrono = sorted(summaries, key=lambda e: e.event_time)
-            sm = "\n".join(
-                f"- [{e.metadata.get('date') or fmt_date(e.event_time)}] {e.summary}" for e in chrono
-            )
+            def _fmt_summary(ep: Episode) -> str:
+                date_str = ep.metadata.get("date") or fmt_date(ep.event_time)
+                body = re.sub(
+                    r"^\s*(?:[-*]\s*)?Date:\s*\d{4}-\d{2}-\d{2}\s*\n+",
+                    "",
+                    (ep.summary or "").strip(),
+                    flags=re.I,
+                )
+                return f"- [{date_str}] {body}"
+
+            selected_summaries = list(summaries)
+            if self.config.evidence_budgeting and eff_budget > 0:
+                # Select in RELEVANCE order first, THEN sort chronologically. Sorting before capping
+                # silently evicts the newest, highest-relevance sessions whenever 20+ verbose
+                # summaries exceed the summary block cap.
+                sum_cap = max(256, self._evidence_block_cap("summaries", eff_budget, need) - 64)
+                kept: list[Episode] = []
+                used_chars = 0
+                for ep in summaries:
+                    line_len = len(_fmt_summary(ep)) + 1
+                    if kept and used_chars + line_len > sum_cap:
+                        continue
+                    kept.append(ep)
+                    used_chars += line_len
+                if kept:
+                    selected_summaries = kept
+            chrono = sorted(selected_summaries, key=lambda e: e.event_time)
+            sm = "\n".join(_fmt_summary(e) for e in chrono)
             blocks.append(f"SESSION SUMMARIES (relevant, chronological):\n{sm}")
 
         if detail_eps:
@@ -2734,14 +2788,10 @@ class Memory:
             if agg:
                 blocks.append(agg)
 
-        default_budget = char_budget == 60_000
-        if default_budget:
-            full_chars = sum(len(ep.content) for ep in self.episodes_doc.values() if ep.user_id == user)
-            if full_chars:
-                # Tiny histories still need enough room for profile + facts + one chunk; otherwise the
-                # even block fitter can cut short durable project rules exactly where the constraint lives.
-                char_budget = min(char_budget, max(2048, full_chars * 3 - 1))
-        return self._pack_lean_blocks(blocks, char_budget, need, detail_eps, default_budget=default_budget)
+        if deferred_profile_block:
+            blocks.append(deferred_profile_block)
+
+        return self._pack_lean_blocks(blocks, eff_budget, need, detail_eps, default_budget=default_budget)
 
     # --- read path ---
     def search(

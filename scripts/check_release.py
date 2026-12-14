@@ -14,7 +14,7 @@ except ModuleNotFoundError:  # Python 3.10 compatibility for the release/dev too
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 
 def _read(path: str) -> str:

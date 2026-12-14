@@ -254,6 +254,59 @@ def _multi_hop_subqueries(query: str) -> tuple[str, ...]:
     return _dedupe(candidates, query)
 
 
+def _temporal_subqueries(query: str) -> tuple[str, ...]:
+    """Split multi-event temporal ordering / comparison / interval questions into per-event lookups.
+
+    Questions such as "Which three events happened in order from first to last: A, B, and C?" or
+    "How many days passed between A and B?" ask about distinct dated sessions; a single averaged
+    query embedding routinely misses one of the named events. Purely syntactic, benchmark-neutral.
+    """
+    q = query.strip()
+    candidates: list[str] = []
+
+    # 1. Explicit colon-introduced event list ("...first to last: A, B, and C?")
+    if ":" in q:
+        tail = q.split(":", 1)[1].strip(" ?.!")
+        parts = re.split(r",\s*(?:and\s+)?|\s+and\s+|\s+or\s+", tail, flags=re.I)
+        if len(parts) >= 2:
+            for part in parts:
+                cleaned = re.sub(r"^(?:the\s+day\s+i|when\s+i|the\s+time\s+i)\s+", "", part.strip(), flags=re.I)
+                if len(cleaned.split()) >= 2:
+                    candidates.append(cleaned)
+
+    # 2. Interval / comparison pair ("between A and B", "before/after A or B", "first, A or B")
+    m = re.search(r"\bbetween\s+(.+?)\s+and\s+(.+?)(?:[?.!]|$)", q, flags=re.I)
+    if m:
+        for grp in (m.group(1), m.group(2)):
+            cleaned = re.sub(r"^(?:the\s+day\s+i|when\s+i|the\s+time\s+i)\s+", "", grp.strip(), flags=re.I)
+            if len(cleaned.split()) >= 2:
+                candidates.append(cleaned)
+    m2 = re.search(r"\b(?:first|earlier|later|more\s+recently)\s*[,:]?\s*(.+?)\s+or\s+(.+?)(?:[?.!]|$)", q, flags=re.I)
+    if m2:
+        for grp in (m2.group(1), m2.group(2)):
+            cleaned = re.sub(r"^(?:the\s+day\s+i|when\s+i|the\s+time\s+i)\s+", "", grp.strip(), flags=re.I)
+            if len(cleaned.split()) >= 2:
+                candidates.append(cleaned)
+
+    # 3. Two-hop age-at-event ("How old was I when I moved to X?") needs BOTH current age/birthday
+    #    and the event date, which frequently live in unrelated sessions.
+    m3 = re.search(r"\bhow\s+old\s+(?:was|were)\s+(?:i|you|he|she|they)\s+when\s+(.+?)(?:[?.!]|$)", q, flags=re.I)
+    if m3:
+        event_clause = m3.group(1).strip()
+        if event_clause:
+            candidates.append("age years old birthday")
+            candidates.append(event_clause)
+
+    return _dedupe(candidates, query, limit=4)
+
+
+_EXTREMUM_AGG_RE = re.compile(
+    r"\b(?:the\s+most|the\s+least|most\s+money|most\s+expensive|least\s+expensive|"
+    r"highest|lowest|biggest|largest|smallest|longest|shortest|cheapest|farthest|closest)\b",
+    re.I,
+)
+
+
 def plan_evidence(query: str, aggregation_recall_expansion: bool = True) -> EvidenceNeed:
     """Return the evidence structure a question needs, using only question text.
 
@@ -264,9 +317,11 @@ def plan_evidence(query: str, aggregation_recall_expansion: bool = True) -> Evid
     reasons: list[str] = []
 
     wh_list_question = bool(re.search(r"\b(?:which|what)\b", q)) and _token_hit(toks, _AGG_OBJECT_TERMS)
+    extremum_question = bool(_EXTREMUM_AGG_RE.search(q))
     aggregation = (
         _token_hit(toks, _AGG_TERMS)
         or wh_list_question
+        or extremum_question
         or bool(re.search(r"\bhow\s+(many|much)\b", q))
         or _has_phrase(q, _CJK_PATTERNS["aggregation"])
     )
@@ -350,6 +405,8 @@ def plan_evidence(query: str, aggregation_recall_expansion: bool = True) -> Evid
     subquery_items: list[str] = []
     if aggregation:
         subquery_items.extend(_aggregation_subqueries(query, recall_expansion=aggregation_recall_expansion))
+    if timeline:
+        subquery_items.extend(_temporal_subqueries(query))
     if multi_hop:
         subquery_items.extend(_multi_hop_subqueries(query))
     subqueries = _dedupe(subquery_items, query)
