@@ -3,7 +3,7 @@
 Public API is finalized in this module once the Memory facade is wired (see engram/memory.py).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 from .config import Config
 from .types import Entity, Episode, Fact, Relation

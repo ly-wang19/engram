@@ -37,7 +37,23 @@ _STOP = frozenset({
     "user", "assistant", "session", "tell", "remind", "know",
 })
 _TURN_SPLIT_RE = re.compile(r"\n+")
+_SPEAKER_LINE_RE = re.compile(
+    r"^(?:user|assistant|me|human|ai|bot|system|用户|助手|我)\s*[:：]",
+    re.IGNORECASE,
+)
 _QUOTED_RE = re.compile(r"'([^']+)'|\"([^\"]+)\"")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?。！？])\s+")
+_QUANT_QUERY_RE = re.compile(
+    r"\b(?:how\s+(?:many|much|old|long)|spent|spend|cost|price|money|amount|total|number|"
+    r"most|least|highest|lowest|biggest|largest|smallest|longest|shortest|cheapest|what\s+time)\b|"
+    r"多少|几个|花了|多少钱|几岁|几点",
+    re.IGNORECASE,
+)
+_NUM_EVIDENCE_RE = re.compile(
+    r"(?:\$\s*\d|\b\d+(?:[.,:/]\d+)?\s*(?:%|am|pm|dollars?|usd|years?|months?|weeks?|days?|"
+    r"hours?|minutes?|miles?|km|lbs?|kg|pages?|coins?)?\b)",
+    re.IGNORECASE,
+)
 
 
 def _query_terms(query: str, subqueries: Iterable[str] = ()) -> tuple[set[str], list[str]]:
@@ -56,8 +72,123 @@ def _query_terms(query: str, subqueries: Iterable[str] = ()) -> tuple[set[str], 
 
 
 def _split_turns(content: str) -> list[str]:
-    turns = [line.strip() for line in _TURN_SPLIT_RE.split(content or "") if line.strip()]
+    """Group multi-line transcripts by speaker prefix so assistant bullet walls stay tagged.
+
+    Plain non-dialogue notes without speaker prefixes fall back to line splitting.
+    """
+    lines = [line.strip() for line in _TURN_SPLIT_RE.split(content or "") if line.strip()]
+    if not lines:
+        return []
+    if not any(_SPEAKER_LINE_RE.match(ln) for ln in lines):
+        return lines
+    turns: list[str] = []
+    for ln in lines:
+        if _SPEAKER_LINE_RE.match(ln) or not turns:
+            turns.append(ln)
+        else:
+            turns[-1] = f"{turns[-1]} {ln}"
     return turns
+
+
+_FIRST_PERSON_USER_RE = re.compile(
+    r"\b(?:have\s+i|did\s+i|do\s+i|am\s+i|was\s+i|my\s+|i\s+have|i\s+used|i\s+bought|i\s+attended|"
+    r"i\s+completed|i\s+spent|i\s+mentioned|i\s+participated|i\s+visited|i\s+moved)\b|"
+    r"我(?:用过|买过|去过|参加过|完成|花了|提到|有几个|有多少)",
+    re.IGNORECASE,
+)
+_ASSISTANT_QUERY_RE = re.compile(
+    r"\b(?:you\s+recommend|you\s+suggest|you\s+mention|your\s+recommendation|did\s+you\s+say|assistant)\b|"
+    r"你推荐|你建议|你提到",
+    re.IGNORECASE,
+)
+
+
+def _prefers_user_turns(query: str) -> bool:
+    return bool(_FIRST_PERSON_USER_RE.search(query or "")) and not bool(_ASSISTANT_QUERY_RE.search(query or ""))
+
+
+def _needs_quantitative_evidence(query: str) -> bool:
+    return bool(_QUANT_QUERY_RE.search(query or ""))
+
+
+def _is_user_turn(turn: str) -> bool:
+    low = turn.lstrip().lower()
+    return low.startswith(("user:", "me:", "human:", "我:", "用户:", "我：", "用户："))
+
+
+def _is_assistant_turn(turn: str) -> bool:
+    low = turn.lstrip().lower()
+    return low.startswith(("assistant:", "ai:", "bot:", "助手:", "助手："))
+
+
+def _score_span(
+    text: str,
+    terms: set[str],
+    phrases: list[str],
+    idf: dict[str, float],
+    *,
+    needs_quant: bool = False,
+) -> float:
+    low = text.lower()
+    toks = {stem(t) for t in tokenize(text) if content_term(stem(t))}
+    score = sum(idf.get(t, 1.0) for t in (terms & toks))
+    for p in phrases:
+        if p in low:
+            score += 3.0
+    if score > 0.0 and needs_quant and _NUM_EVIDENCE_RE.search(text):
+        score += 1.5
+    return score
+
+
+def _centered_turn_snippet(
+    turn: str,
+    terms: set[str],
+    phrases: list[str],
+    idf: dict[str, float],
+    max_chars: int,
+    *,
+    needs_quant: bool = False,
+) -> str:
+    """Keep the highest-signal sentence window inside an oversized turn instead of naive prefix clipping."""
+    if len(turn) <= max_chars:
+        return turn
+    prefix = ""
+    body = turn
+    m = _SPEAKER_LINE_RE.match(turn)
+    if m:
+        prefix = turn[: m.end()] + " "
+        body = turn[m.end() :].lstrip()
+    avail = max(32, max_chars - len(prefix))
+    sents = [s.strip() for s in _SENTENCE_SPLIT_RE.split(body) if s.strip()]
+    if len(sents) <= 1:
+        clipped = body[: max(0, avail - 1)].rstrip() + "…"
+        return (prefix + clipped)[:max_chars]
+
+    scored = [
+        (_score_span(s, terms, phrases, idf, needs_quant=needs_quant), idx)
+        for idx, s in enumerate(sents)
+    ]
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    center = scored[0][1]
+
+    # Expand outward from the highest-signal sentence while staying inside `avail`.
+    left = right = center
+    cur = sents[center]
+    while True:
+        grew = False
+        if right + 1 < len(sents) and len(cur) + 1 + len(sents[right + 1]) <= avail:
+            right += 1
+            cur = f"{cur} {sents[right]}"
+            grew = True
+        if left - 1 >= 0 and len(sents[left - 1]) + 1 + len(cur) <= avail:
+            left -= 1
+            cur = f"{sents[left]} {cur}"
+            grew = True
+        if not grew:
+            break
+    if len(cur) > avail:
+        cur = cur[: max(0, avail - 1)].rstrip() + "…"
+    return f"{prefix}{cur}"
 
 
 def _best_turn_excerpt(
@@ -66,44 +197,61 @@ def _best_turn_excerpt(
     phrases: list[str],
     idf: dict[str, float],
     max_chars: int = 480,
+    *,
+    prefer_user: bool = False,
+    needs_quant: bool = False,
 ) -> tuple[float, str]:
-    """Return (score, compact turn window) for the highest-signal turn in an episode."""
+    """Return (score, compact turn window) for the highest-signal turn(s) in an episode.
+
+    When `prefer_user=True` (first-person queries asking what the user did/used/completed),
+    user-authored turns are strongly preferred over verbose assistant suggestion lists, and
+    up to two matching user turns in the same session can be packed without pulling in an
+    assistant suggestion block.
+    """
     turns = _split_turns(content)
     if not turns or not (terms or phrases):
         return 0.0, ""
 
-    best_idx = -1
-    best_score = 0.0
-    turn_scores: list[float] = []
+    scored_turns: list[tuple[float, int]] = []
     for idx, turn in enumerate(turns):
-        low = turn.lower()
-        toks = {stem(t) for t in tokenize(turn) if content_term(stem(t))}
-        overlap = terms & toks
-        score = sum(idf.get(t, 1.0) for t in overlap)
-        for p in phrases:
-            if p in low:
-                score += 3.0
-        # Slight preference for user-authored statements when tying with long assistant replies.
-        if low.startswith(("user:", "me:", "我:")):
-            score *= 1.15
-        turn_scores.append(score)
-        if score > best_score:
-            best_score = score
-            best_idx = idx
+        score = _score_span(turn, terms, phrases, idf, needs_quant=needs_quant)
+        if score <= 0.0:
+            continue
+        if _is_user_turn(turn):
+            score *= 2.5 if prefer_user else 1.15
+        elif prefer_user and _is_assistant_turn(turn):
+            score *= 0.25
+        scored_turns.append((score, idx))
 
-    if best_score <= 0.0 or best_idx < 0:
+    if not scored_turns:
         return 0.0, ""
 
-    # Include the matched turn and up to one neighboring context turn when it fits cleanly.
-    selected = [best_idx]
-    if best_idx + 1 < len(turns) and len(turns[best_idx]) + len(turns[best_idx + 1]) + 3 <= max_chars:
-        selected.append(best_idx + 1)
-    elif best_idx - 1 >= 0 and len(turns[best_idx - 1]) + len(turns[best_idx]) + 3 <= max_chars:
-        selected.insert(0, best_idx - 1)
+    scored_turns.sort(key=lambda item: (-item[0], item[1]))
+    best_score, best_idx = scored_turns[0]
 
-    snippet = " | ".join(turns[i] for i in selected)
-    if len(snippet) > max_chars:
-        snippet = snippet[: max(0, max_chars - 1)].rstrip() + "…"
+    selected = [best_idx]
+    if prefer_user and _is_user_turn(turns[best_idx]):
+        # Prefer a second matching user turn in the same session over pulling in an assistant wall.
+        for _sc, idx2 in scored_turns[1:]:
+            if idx2 != best_idx and _is_user_turn(turns[idx2]):
+                if len(turns[best_idx]) + len(turns[idx2]) + 3 <= max_chars:
+                    selected.append(idx2)
+                break
+        selected.sort()
+    else:
+        if best_idx + 1 < len(turns) and len(turns[best_idx]) + len(turns[best_idx + 1]) + 3 <= max_chars:
+            selected.append(best_idx + 1)
+        elif best_idx - 1 >= 0 and len(turns[best_idx - 1]) + len(turns[best_idx]) + 3 <= max_chars:
+            selected.insert(0, best_idx - 1)
+
+    if len(selected) == 1:
+        snippet = _centered_turn_snippet(
+            turns[selected[0]], terms, phrases, idf, max_chars, needs_quant=needs_quant
+        )
+    else:
+        snippet = " | ".join(turns[i] for i in selected)
+        if len(snippet) > max_chars:
+            snippet = snippet[: max(0, max_chars - 1)].rstrip() + "…"
     return best_score, snippet
 
 
@@ -144,11 +292,19 @@ def extract_focused_excerpts(
     if not (terms or phrases):
         return ""
 
+    prefer_user = _prefers_user_turns(query)
+    needs_quant = _needs_quantitative_evidence(query)
     idf = _term_idf(pool, terms)
     hits: list[tuple[float, Episode, str]] = []
     for ep in pool:
         score, snippet = _best_turn_excerpt(
-            ep.content, terms, phrases, idf, max_chars=max_chars_per_session
+            ep.content,
+            terms,
+            phrases,
+            idf,
+            max_chars=max_chars_per_session,
+            prefer_user=prefer_user,
+            needs_quant=needs_quant,
         )
         if score > 0.0 and snippet:
             hits.append((score, ep, snippet))
@@ -226,11 +382,19 @@ def format_state_evolution_excerpts(
     terms, phrases = _query_terms(query, subqueries)
     if not (terms or phrases):
         return ""
+    prefer_user = _prefers_user_turns(query)
+    needs_quant = _needs_quantitative_evidence(query)
     idf = _term_idf(episodes, terms)
     hits: list[tuple[float, Episode, str]] = []
     for ep in episodes:
         score, snippet = _best_turn_excerpt(
-            ep.content, terms, phrases, idf, max_chars=max_chars_per_session
+            ep.content,
+            terms,
+            phrases,
+            idf,
+            max_chars=max_chars_per_session,
+            prefer_user=prefer_user,
+            needs_quant=needs_quant,
         )
         if score > 0.0 and snippet:
             hits.append((score, ep, snippet))

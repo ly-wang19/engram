@@ -1,6 +1,6 @@
 {
   "name": "engram-temporal",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Official TypeScript/JavaScript SDK for Engram — open-source long-term memory for LLM agents (with an OpenAI-compatible chat surface).",
   "license": "AGPL-3.0-only",
   "type": "module",

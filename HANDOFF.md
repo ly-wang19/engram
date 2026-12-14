@@ -172,3 +172,22 @@
   1. 在稳定裁判上对 `+focused_excerpts,+update_recency_anchor,+packing_summary_fallback` 跑一次完整 500 题 A/B QA（验证对 `knowledge-update` / `multi-session` / `temporal-reasoning` 的实际 QA 增益后再决定是否转默认开启）；
   2. 在 GitHub 仓库 Settings → Social preview 手动上传 `docs/assets/engram-social-preview.png`（GitHub API 不开放该字段），并在 PyPI/npm 绑定 Trusted Publisher / `NPM_TOKEN` 后发布 `engram-temporal@0.2.0` 正式包；
   3. 核查原 ICLR 2027 评审进度（备份保存在对话 scratch 目录）。
+
+---
+
+- **Agent**: Antigravity · **日期**: 2026-12-14（第二轮）· **v0.2.1 读路径精度快速迭代与 60 题留出验证**
+- **做了什么**:
+  1. 在 LongMemEval_S 三大难类目（`knowledge-update` / `multi-session` / `temporal-reasoning` 各 10 题）跑完同条件 pinned 抽取 3 臂 QA 评测（`qwen-plus` 作答 + `qwen-max` 裁判，对齐官方 `--reasoning --persona` 配置）并逐题解剖全部错例，据此实施 5 项通用、基准中立的读路径改进：
+     - **相关性优先的按时间摘要选择（`engram/memory.py`）**：修复 `SESSION SUMMARIES` 超配额时按时间排序后从底部截断导致高相关性较新黄金会话（如 `gpt4_59149c78` 的 `2023-01-15` 会话）被静默裁掉的问题；同步剥离冗余 `- Date: YYYY-MM-DD` 首行。
+     - **真实说话人轮次分组、数值证据加权与句中心裁剪（`engram/retrieve/excerpts.py`、`engram/memory.py`）**：`_split_turns` 按说话人前缀聚合多行对话避免 `assistant:` 列表项逃逸降权；第一人称事实查询偏好 `user:` 轮次（2.5× vs 0.25×）、对花费/数量/极值/时间查询加数值证据分、长轮次按最高分句子居中裁剪（保住句尾金额如 `$150`），并将 `need.subqueries` 会话并入摘录候选池。
+     - **极值比较聚合与时间/年龄子查询（`engram/retrieve/evidence.py`、`engram/retrieve/aggregate.py`）**：极值比较（`the most` / `highest` / `cheapest` 等）触发聚合证据；多事件排序/间隔及“某事件时多少岁”问法拆分子查询；聚合候选表与证据表统一严格按时间正序输出；保留原有 `wh_list_question` 以防 `gpt4_2c50253f` 回归。
+     - **画像后置与时间线去重（`engram/memory.py`、`engram/consolidate/summarizer.py`）**：非偏好类事实/聚合/时间查询将 `USER PROFILE:` 延后至主证据之后；`timeline=True`（非 `current_state`）仅输出一份正序 `TIMELINE`；收紧画像系统提示词禁止虚构数字。
+  2. 补齐 7 项针对性单元测试（`tests/test_focused_excerpts.py`），更新两份中文架构文档与 `CHANGELOG.md`，版本升至 `0.2.1`。
+- **验收证据**:
+  - **30 题 pinned QA 对照（`qwen-plus` / `qwen-max`，`--reasoning --persona`）**：`engram_lean` **83.3%** vs `full_context` **63.3%**（**+20.0pp**，token 压缩 **9.1×**：8,698 vs 79,481）；启用 `+focused_excerpts` 在 `multi-session` 取得 80% → 90% 净胜（攻克双方基线均答错的 `c4a1ceb8`）。（注：本轮跑完 3 臂后 DashScope 余额耗尽报 `Arrearage`，后续全量 QA 需充值或换用其他可用 API。）
+  - **60 题黄金证据与原文轮次存活验证（30 开发 pinned + 30 严格不相交留出，共 136 个黄金会话）**：
+    - 默认读路径：黄金会话覆盖 `119/136`（87.5%）→ **`127/136`（93.4%，`+8 / -0` 零回退）**，平均上下文缩短 1,441 字符；
+    - opt-in（`+focused_excerpts,+update_recency_anchor,+packing_summary_fallback`）：黄金原文轮次存活 `104/136`（76.5%）→ **`115/136`（84.6%，`+11 / -0` 零回退）**。
+- **遗留 / 下一步**:
+  1. 三个 opt-in 开关继续保持默认 `False`，待 DashScope 充值或切稳定商用 API 后在 500 题全集复测 QA 再决定是否默认开启；
+  2. 待用户在外部 Chrome 登录 GitHub / PyPI / npm 后，完成 Social Preview 上传、PyPI Trusted Publisher 与 npm `NPM_TOKEN` 绑定，并触发 `.github/workflows/release.yml` 发布 `engram-temporal@0.2.1`。

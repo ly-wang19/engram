@@ -12,6 +12,17 @@
 这不是公开营销稿。任何对外性能主张仍以 `RESULTS.md`、`README.md`、`README.zh-CN.md`
 和已提交的 `results/*.jsonl` 原始日志为准。
 
+## 2026-12-14：v0.2.1 读路径精度迭代（相关性优先摘要装配、轮次分组微摘录与极值/时间子查询）
+
+- **相关性优先的按时间摘要选择**（`engram/memory.py::lean_context`）：修复 `SESSION SUMMARIES` 在 20+ 长摘要超出摘要预算上限时先按时间排序再从底部截断导致**较新且高相关性的黄金会话被静默裁掉**的根因——改为先按检索相关性顺序在摘要配额内保底选出子集，再将该子集按时间正序渲染，并剥离与 `[YYYY-MM-DD]` 前缀重复的 `- Date:` 冗余首行。
+- **真实说话人轮次分组、数值证据加权与句中心微摘录**（`engram/retrieve/excerpts.py`、`engram/memory.py`）：修复 `_split_turns` 按 `\n` 切分导致 `assistant:` 回复内的多行项目符号脱离角色标记并污染 `FOCUSED SESSION EXCERPTS` 的缺陷；第一人称事实查询对 `user:` 轮次加权（2.5×）并压低多行 `assistant:` 建议列表（0.25×），对金额/数量/时间/极值查询引入数值证据加分与按命中句为中心的窗口裁剪，并将 `need.subqueries` 检索到的会话并入摘录候选池。
+- **极值比较聚合、多事件/年龄时间子查询与聚合表正序渲染**（`engram/retrieve/evidence.py`、`engram/retrieve/aggregate.py`、`engram/memory.py`）：极值比较问法（`the most` / `highest` / `cheapest` 等）触发聚合证据；多事件排序/间隔与“某事件时多少岁”问法拆解为分事件子查询；`AGGREGATION CANDIDATES` 与 `AGGREGATION EVIDENCE` 改为严格按时间由旧到新排序。
+- **画像防覆盖与时间线去重**（`engram/memory.py`、`engram/consolidate/summarizer.py`）：非偏好类事实/聚合/时间查询将 `USER PROFILE:` 后置至主证据块之后，避免综合画像压过原始对话数字；`timeline=True`（非当前态查询）仅输出一份按时间正序的 `TIMELINE` 而不再与 `FACTS` 重复；收紧画像提示词禁止凭外部常识补写未出现数字。
+- **验收数据（60 题三难类目：30 开发切片 pinned 抽取 + 30 严格不相交留出，共 136 个黄金会话）**：
+  - 默认读路径：黄金会话覆盖 `119/136`（87.5%）→ **`127/136`（93.4%，`+8 / -0` 零回退）**，同时平均上下文缩短 1,441 字符；
+  - 启用 opt-in（`+focused_excerpts,+update_recency_anchor,+packing_summary_fallback`）：黄金原文轮次存活 `104/136`（76.5%）→ **`115/136`（84.6%，`+11 / -0` 零回退）**；
+  - 30 题 `qwen-plus` / `qwen-max` 同条件 pinned QA 对照（`--reasoning --persona`）：`engram_lean` **83.3%** vs `full_context` **63.3%**（+20.0pp，token 压缩 9.1×），开启 `+focused_excerpts` 在 `multi-session` 取得 80% → 90% 净胜。三个 opt-in 开关仍保持默认 `False`，待完整 500 题 QA 复测后决定是否默认开启。
+
 ## 2026-12-14：v0.2.0 算法整合与读路径核心优化
 
 - **亚线性读路径索引与多租户下推**（`engram/store/indexed.py`、`engram/store/lancedb_store.py`、`engram/store/memory_store.py`、`engram/retrieve/hybrid.py`、`engram/retrieve/lexical.py`）：合入有界候选检索（`bounded_candidates`，词法倒排 + 向量 + 图锚点并集并补全单值槽，使用全局 `CorpusStats` 保持 BM25 IDF 一致；池覆盖全量时与全扫描逐位等价）；LanceDB 将 `user_id` 提升为原生 Arrow 列并下推 `prefilter=True` 过滤（`eval/scaling.py` 本机 5k 行实测 `221.50ms → 13.09ms`，16.9× 加速）；图实体锚定改走 `entities_by_terms` 词项索引，否定约束前置 `_EXCLUSION_CUE_RE` 短路，避免常规查询全表扫实体。

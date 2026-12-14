@@ -3,6 +3,37 @@
 All notable changes to Engram are documented here. The project uses semantic versioning for distributed
 artifacts; storage schema compatibility is documented separately when it changes.
 
+## [0.2.1] - 2026-12-14
+
+### Read-Path Precision & Evidence Packing
+
+- **Relevance-first chronological summary selection (`engram/memory.py`)**: when retrieved session
+  summaries exceed the summary evidence budget cap, `lean_context()` now selects the highest-relevance
+  sessions first and then renders the kept subset chronologically (instead of sorting first and
+  silently truncating the newest, highest-relevance sessions off the bottom). Also strips redundant
+  leading `- Date: YYYY-MM-DD` echo lines already covered by Engram's `[date]` prefix.
+- **Speaker-turn grouping, quantitative weighting & sentence-centered excerpts (`engram/retrieve/excerpts.py`,
+  `engram/memory.py`)**: upgraded opt-in `focused_excerpts` to group multi-line transcripts by true
+  speaker prefix (`user:` / `assistant:` / CJK equivalents) so markdown bullet lists inside assistant
+  replies never dodge role weighting; added first-person user-turn preference, quantitative/currency
+  evidence bonus, sentence-centered windowing for long turns, and subquery episode pooling into the
+  excerpt candidate pool.
+- **Extremum aggregation & multi-event/age temporal subqueries (`engram/retrieve/evidence.py`,
+  `engram/retrieve/aggregate.py`)**: superlative max/min comparison queries (`the most`, `highest`,
+  `cheapest`, etc.) now activate aggregation evidence; multi-event ordering/interval and age-at-event
+  questions decompose into per-event subqueries; `AGGREGATION CANDIDATES` and `AGGREGATION EVIDENCE`
+  render strictly oldest → newest.
+- **Profile grounding & timeline deduplication (`engram/memory.py`, `engram/consolidate/summarizer.py`)**:
+  deferred `USER PROFILE:` after primary evidence on non-preference factual/aggregation/temporal
+  queries, deduplicated `TIMELINE` vs `FACTS` when `timeline=True` (non-`current_state`), and tightened
+  persona summarization against inventing unstated numbers or world knowledge.
+- **Verified across 60 LongMemEval_S hard-category questions (30 dev + 30 strictly disjoint holdout,
+  136 gold sessions, `knowledge-update` / `multi-session` / `temporal-reasoning`)**: default read path
+  lifted gold-session coverage from `119/136` (87.5%) → `127/136` (93.4%, `+8 / -0`) while shrinking
+  average context by 1,441 chars; opt-in `+focused_excerpts,+update_recency_anchor,+packing_summary_fallback`
+  lifted verbatim gold-turn survival from `104/136` (76.5%) → `115/136` (84.6%, `+11 / -0`). Opt-in
+  switches remain `False` by default pending full-500 QA confirmation.
+
 ## [0.2.0] - 2026-12-14
 
 ### Algorithms & Retrieval

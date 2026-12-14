@@ -62,7 +62,7 @@ def test_health(client):
     assert data["storage"] == "memory"
     assert data["max_hot_users"] >= data["users_hot"]
     assert data["max_hot_facts"] >= 1
-    assert data["version"] == "0.2.0"
+    assert data["version"] == "0.2.1"
     assert "data_dir" not in data and "api_keys" not in data
     assert client.get("/ready").status_code == 200
 

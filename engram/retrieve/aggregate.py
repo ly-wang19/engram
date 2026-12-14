@@ -535,7 +535,7 @@ def dedupe_aggregation_candidates(candidates: list[AggregationCandidate]) -> lis
         old = best.get(key)
         if old is None or (cand.include, cand.confidence, -cand.date) > (old.include, old.confidence, -old.date):
             best[key] = cand
-    return sorted(best.values(), key=lambda c: (not c.include, c.canonical_item, c.date))
+    return sorted(best.values(), key=lambda c: (not c.include, c.date, c.canonical_item))
 
 
 def render_aggregation_candidates(candidates: list[AggregationCandidate], limit: int = 18) -> str:
