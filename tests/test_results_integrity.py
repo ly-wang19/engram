@@ -469,6 +469,7 @@ def test_v021_full500_log_matches_published_metrics():
 def test_volcano_ark_thinking_disabled_for_small_max_tokens_and_env(monkeypatch):
     from engram.llm.providers import make_llm
 
+    monkeypatch.setitem(sys.modules, "litellm", object())
     monkeypatch.delenv("ENGRAM_ARK_THINKING", raising=False)
     judge = make_llm("volcano:deepseek-v4.1-flash", max_tokens=8)
     assert judge.kwargs.get("extra_body", {}).get("thinking") == {"type": "disabled"}
