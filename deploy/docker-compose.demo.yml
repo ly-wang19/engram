@@ -10,7 +10,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: engram-memory:demo
+    image: engram-temporal:demo
     init: true
     restart: unless-stopped
     ports:

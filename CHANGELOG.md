@@ -3,6 +3,68 @@
 All notable changes to Engram are documented here. The project uses semantic versioning for distributed
 artifacts; storage schema compatibility is documented separately when it changes.
 
+## [0.2.0] - 2026-12-14
+
+### Algorithms & Retrieval
+
+- **Sub-linear read-path indexing (`engram/store/indexed.py`)**: opt-in `bounded_candidates` unions a
+  pure-stdlib lexical inverted index (preserving collection-wide BM25 IDF/avgdl via `CorpusStats`),
+  vector search, and query-anchored graph neighbors, then completes single-valued conflict slots so
+  bounded pools never leak superseded values. Provably bit-identical to full scan when
+  `candidate_pool` covers the live store (`tests/test_bounded_candidates.py`).
+- **Declarative tenant-filter pushdown (`engram/store/lancedb_store.py`)**: lifted `user_id` into a
+  native Arrow column with prefiltered ANN queries and direct key lookups (16.9× faster at 5k rows in
+  `eval/scaling.py`: 221.5ms → 13.1ms), while staying backwards-compatible with legacy LanceDB tables.
+- **Query-time graph anchoring & negation shortcut (`engram/store/memory_store.py`,
+  `engram/retrieve/hybrid.py`)**: added `InMemoryGraphStore.entities_by_terms` term lookup so entity
+  anchoring scales with the query rather than the store, plus a necessary-condition cue pre-test
+  (`_EXCLUSION_CUE_RE`) that skips entity scans on queries without negation.
+- **Segment-level cross-encoder reranking (`engram/retrieve/rerank.py`)**: `rerank_long()` splits long
+  sessions along paragraph/sentence boundaries (`rerank_segment_words=300`) and scores each session by
+  its best segment instead of silently truncating at a 512-token cross-encoder window.
+- **Monotonic summary-reserve context packing (`engram/memory.py`)**: upgraded
+  `packing_summary_fallback` to insert recovered summaries at the baseline-visible boundary and borrow
+  budget strictly from already-truncated raw tails without truncating complete raw sessions or evicting
+  existing summaries. Verified on 467 frozen LongMemEval_S contexts with **0 lost gold sources** across
+  60k / 32k / 16k budgets (+29 / +321 / +252 gold sources recovered).
+- **Query-focused micro-excerpts & recency-anchored state progression (`engram/retrieve/excerpts.py`)**:
+  added opt-in `focused_excerpts` (date-stamped matched turns across main-query top-K sessions) and
+  `update_recency_anchor` (chronological `[EARLIER]` → `[LATEST]` progression for current-state
+  queries), exposed in `eval/bench.py --ablate +focused_excerpts,+update_recency_anchor`.
+- **CJK overlapping bigram tokenization (`engram/util.py`, `engram/embed/hashing.py`)**: dictionary-free
+  CJK bigram indexing (`hashing-cjk2`) and `content_term` matching across lexical, evidence,
+  aggregation, and conflict paths so Chinese/Japanese/Korean retrieval works out of the box.
+- **Speaker-scoped multi-party identity (`engram/consolidate/llm_extractor.py`)**: named speakers in
+  multi-party transcripts keep per-speaker aliases instead of collapsing onto one `user_id` subject.
+- **Evaluation & diagnostic harness (`eval/`)**: added `eval/scaling.py`, `eval/significance.py`,
+  `eval/retrieval_check.py`, `eval/error_modes.py`, `eval/evidence_coverage.py`, and
+  `eval/context_replay*.py`; fixed `verify_retry` answerability-label neutrality in `eval/bench.py`.
+
+### Storage, Reliability & Cross-Platform
+
+- **Append-only episode log & bounded memory (`engram/store/persist.py`)**: append-only
+  `episodes.jsonl` with automatic compaction, atomic backup recovery markers (`.snapshot-backup`), and
+  optional `agent_session_max_chars` windowing.
+- **Cross-platform Windows support (`engram/filelock.py`, `.github/workflows/ci.yml`)**: unified file
+  locking across POSIX and Windows, Windows-safe namespace erasure and watcher timing, plus a dedicated
+  `windows-latest` CI job.
+- **Embedded host-app mode (`engram/embedded.py`, `engram/llm/codex_llm.py`)**: single-namespace
+  loopback launcher with `--announce` port handoff, `0600` key file, and `--parent-pid` lifecycle guard.
+
+### Management Console & Product Loop
+
+- Added persistent per-namespace management state (`engram/management/`) powering 6 console workflows:
+  **Distillation Jobs Center**, **Citation-Verified Q&A (`/v1/ask`)**, **Admin-Isolated Model &
+  Connection Settings**, **Open Questions Review Queue**, **Full Paginated Health Audit**, and
+  **Token-Confirmed Selective Forgetting**.
+
+### Packaging
+
+- **Renamed distribution package from `engram-memory` to `engram-temporal`** (Python PyPI & TypeScript
+  npm) to eliminate package registry name collisions. The Python import module remains `engram`.
+- Unified package, runtime, TypeScript SDK, console, and release gate versions at `0.2.0` and added
+  `.github/workflows/release.yml` for automated PyPI Trusted Publishing and npm releases.
+
 ## [0.1.0] - 2026-07-14
 
 ### Added

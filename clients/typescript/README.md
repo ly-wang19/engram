@@ -1,17 +1,17 @@
-# engram-memory (TypeScript/JavaScript SDK)
+# engram-temporal (TypeScript/JavaScript SDK)
 
 Official SDK for [Engram](https://github.com/ly-wang19/engram) — the open-source long-term memory engine
 for LLM agents. Zero runtime dependencies (uses the global `fetch`); works in Node 18+, browsers, Deno,
 Bun, and edge runtimes.
 
 ```bash
-npm install engram-memory
+npm install engram-temporal
 ```
 
 You need a running Engram server (the SDK talks to its HTTP API):
 
 ```bash
-pip install "engram-memory[serve]"
+pip install "engram-temporal[serve]"
 export ENGRAM_OPEN=1                 # dev: Bearer text is the namespace; anonymous requires ENGRAM_ALLOW_ANONYMOUS=1
 export ENGRAM_EMBEDDER=hashing       # zero-download default; use bge-small for better local embeddings
 export ENGRAM_LLM=deepseek           # optional: enables /v1/chat/completions generation
@@ -21,7 +21,7 @@ uvicorn engram.server.app:app --port 8000
 ## Quickstart
 
 ```ts
-import { EngramClient } from 'engram-memory'
+import { EngramClient } from 'engram-temporal'
 
 const engram = new EngramClient({
   baseUrl: 'http://localhost:8000',

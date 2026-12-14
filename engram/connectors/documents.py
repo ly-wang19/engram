@@ -3,7 +3,7 @@
 Documents (PDF/DOCX/text) are flattened to text and ingested through the SAME `Memory.import_messages`
 path as chat history; images are captioned (by the service layer, which holds the vision model) and the
 caption text is ingested instead. This module is pure-stdlib and does NOT caption or embed: it only
-detects the file kind and extracts text. PDF/DOCX extraction needs optional deps (`engram-memory[documents]`)
+detects the file kind and extracts text. PDF/DOCX extraction needs optional deps (`engram-temporal[documents]`)
 and raises a clear, actionable ImportError when they're missing — the core/offline path never imports them.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ def extract_pdf(data: bytes) -> str:
         from pypdf import PdfReader
     except ImportError as e:  # optional dep — keep it out of the zero-setup core
         raise ImportError(
-            "PDF import needs pypdf — install with `pip install \"engram-memory[documents]\"` (or `pip install pypdf`)."
+            "PDF import needs pypdf — install with `pip install \"engram-temporal[documents]\"` (or `pip install pypdf`)."
         ) from e
     import io
 
@@ -53,7 +53,7 @@ def extract_docx(data: bytes) -> str:
         import docx  # python-docx
     except ImportError as e:
         raise ImportError(
-            "DOCX import needs python-docx — install with `pip install \"engram-memory[documents]\"`."
+            "DOCX import needs python-docx — install with `pip install \"engram-temporal[documents]\"`."
         ) from e
     import io
 

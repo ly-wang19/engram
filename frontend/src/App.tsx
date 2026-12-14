@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import Layout from './components/Layout'
-import { useAuth } from './store/auth'
+import { EMBEDDED, useAuth } from './store/auth'
 import { getT, useLang } from './i18n'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -17,6 +17,7 @@ import FocusPage from './pages/Focus'
 import Conversations from './pages/Conversations'
 import Settings from './pages/Settings'
 import Privacy from './pages/Privacy'
+import JobsPage from './features/jobs/JobsPage'
 
 export default function App() {
   const apiKey = useAuth((s) => s.apiKey)
@@ -28,7 +29,7 @@ export default function App() {
     document.title = getT().meta.title
   }, [lang])
 
-  if (!apiKey) {
+  if (!apiKey && !EMBEDDED) {
     return (
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -50,6 +51,7 @@ export default function App() {
         <Route path="graph" element={<GraphPage />} />
         <Route path="focus" element={<FocusPage />} />
         <Route path="conversations" element={<Conversations />} />
+        <Route path="jobs" element={<JobsPage />} />
         <Route path="settings" element={<Settings />} />
         <Route path="privacy" element={<Privacy />} />
       </Route>

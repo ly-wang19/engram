@@ -157,3 +157,18 @@
 - **owner 判断**: "差这么多不想放了"。日志证实是对的——mem0 上下文中位 205 token（Engram 8151）、Hy-Memory 754 token 且延迟中位 1247s；**两者各 43/60 弃答**。适配器按 `topk` 取几条原子记忆，再套 Engram 自己的弃答型作答提示：对手拿到薄片 + 鼓励弃答的提示，这是系统性障碍不是能力差距。发出去会被复现打脸，自毁 Bet D。
 - **发布前提（写死）**: 每个竞品适配器先在**对方自己的 benchmark** 上复现出对方自报数字的量级；复现不出即视为我们的适配器 bug。在此之前这些日志只是内部诊断，**任何 agent 不得把它们写进 README / RESULTS / 官网**。
 - **不变**: 追总分的路径仍是压缩层那 9.4 分（`COMPARISON.md` §4）与全量 LOCOMO；不靠对比对手。
+
+---
+
+- **Agent**: Antigravity · **日期**: 2026-12-14 · **v0.2.0 算法整合、包名消歧与开源门面升级**
+- **做了什么**:
+  1. **读路径算法整合与新突破**：合入 PR #21 亚线性有界候选索引（`engram/store/indexed.py`）、LanceDB 原生租户列下推（`eval/scaling.py` 5k 行 `221.5ms → 13.1ms`，16.9× 提速）、图实体词项索引与否定约束 O(1) 前置短路、长会话分段重排（`rerank_long`）；合入 `fix/speaker-scoped-identity` 多人会话别名隔离与 `hashing-cjk2` 中文双字召回；新增 `engram/retrieve/excerpts.py`（查询聚焦微摘录 `focused_excerpts` + 当前态时近锚定演进 `update_recency_anchor`，已接 `eval/bench.py --ablate`）；升级 `_pack_lean_blocks` 为单调摘要保留借配算法。
+  2. **包名与版本收束**：发行包名由与第三方撞车的 `engram-memory` 迁至 PyPI/npm 双端空闲的 `engram-temporal`（Python import 保持 `engram`），统一版本至 `0.2.0`，新增 `.github/workflows/release.yml` 与 Windows CI。
+  3. **门面与传播基建**：重写算法优先的中英文 `README.md` / `README.zh-CN.md`，同步修复 `docs/index.html` 与 `demo/index.html`（移出裸 HTTP IP 演示、对齐 `~1/10` 口径），生成 1280×640 Social Preview 封面 `docs/assets/engram-social-preview.png`，同步更新 `CHANGELOG.md` 与两份中文架构文档。
+- **验收证据**:
+  - 467 题冻结 LongMemEval_S（60 开发 + 407 留出）单调装配复测：60k 标注来源 `834 → 863`（+29/-0），32k `285 → 606`（+321/-0），16k `30 → 282`（+252/-0），**全三档 0 来源丢失、0 完整原文丢失**。
+  - `scripts/check_release.py`、`scripts/check_zero_setup.py`、全量离线 `pytest`（含 142 项新增/专项算法回归）、TypeScript SDK typecheck/test/build 全绿。
+- **遗留 / 下一步**:
+  1. 在稳定裁判上对 `+focused_excerpts,+update_recency_anchor,+packing_summary_fallback` 跑一次完整 500 题 A/B QA（验证对 `knowledge-update` / `multi-session` / `temporal-reasoning` 的实际 QA 增益后再决定是否转默认开启）；
+  2. 在 GitHub 仓库 Settings → Social preview 手动上传 `docs/assets/engram-social-preview.png`（GitHub API 不开放该字段），并在 PyPI/npm 绑定 Trusted Publisher / `NPM_TOKEN` 后发布 `engram-temporal@0.2.0` 正式包；
+  3. 核查原 ICLR 2027 评审进度（备份保存在对话 scratch 目录）。

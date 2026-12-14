@@ -4,7 +4,7 @@
  * Zero runtime dependencies: it uses the global `fetch` (Node 18+ or the browser). One Bearer key per
  * client maps to one isolated memory namespace on the server.
  *
- *   import { EngramClient } from 'engram-memory'
+ *   import { EngramClient } from 'engram-temporal'
  *   const engram = new EngramClient({ baseUrl: 'http://localhost:8000', apiKey: 'sk-alice-123' })
  *   await engram.remember('I live in Shenzhen and work at Tencent.')
  *   const { context } = await engram.recall('where do I live?')

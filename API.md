@@ -20,7 +20,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 curl -fsS http://127.0.0.1:8000/ready
 ```
 > 生产不要设置 `ENGRAM_OPEN`/`ENGRAM_ALLOW_ANONYMOUS`。直接 Python 部署可安装
-> `engram-memory[server]`，设置 `ENGRAM_API_KEYS="alice:key-a,bob:key-b"` 后运行 Uvicorn。
+> `engram-temporal[server]`，设置 `ENGRAM_API_KEYS="alice:key-a,bob:key-b"` 后运行 Uvicorn。
 > 同一租户轮换：`alice:key-new,alice:key-old`；一个 key 不允许映射到多个租户。
 
 跨 Claude Code / Codex / Cursor / 自研 agent 的推荐生命周期见

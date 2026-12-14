@@ -1,9 +1,9 @@
 // Run against a local Engram server:
-//   pip install "engram-memory[serve]"
+//   pip install "engram-temporal[serve]"
 //   ENGRAM_OPEN=1 ENGRAM_EMBEDDER=hashing ENGRAM_LLM=deepseek uvicorn engram.server.app:app
 //   node examples/node.mjs
 //
-// (After `npm run build`, import from 'engram-memory'. Here we import the built dist directly.)
+// (After `npm run build`, import from 'engram-temporal'. Here we import the built dist directly.)
 import { EngramClient } from '../dist/index.js'
 
 const engram = new EngramClient({

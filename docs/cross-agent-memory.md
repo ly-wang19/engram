@@ -131,7 +131,7 @@ cursor:engram-frontend:issue-42
 Use MCP for Claude Desktop, Claude Code, Cursor, and other MCP-capable agents:
 
 ```bash
-pip install "engram-memory[mcp]"
+pip install "engram-temporal[mcp]"
 python -m engram.mcp
 ```
 
@@ -304,7 +304,7 @@ curl -s -X POST http://localhost:8000/v1/sessions/close \
 ## TypeScript SDK Integration
 
 ```ts
-import { EngramClient } from 'engram-memory'
+import { EngramClient } from 'engram-temporal'
 
 const sessionId = 'codex:super-memory:thread-abc123'
 const engram = new EngramClient({ baseUrl: 'http://localhost:8000', apiKey: 'me' })

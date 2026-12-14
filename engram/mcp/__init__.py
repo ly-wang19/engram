@@ -1,6 +1,6 @@
 """Engram MCP server — long-term memory tools for any Model Context Protocol client.
 
-    pip install "engram-memory[mcp]"
+    pip install "engram-temporal[mcp]"
     python -m engram.mcp
 
 See engram/mcp/server.py for the tools and engram/mcp/backends.py for local vs. remote modes.
